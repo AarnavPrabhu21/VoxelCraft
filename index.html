@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VoxelCraft - 3D Minecraft Browser Clone</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Game HUD Overlay -->
+    <div id="hud" class="hidden">
+      <!-- Damage screen flash -->
+      <div id="damage-flash"></div>
+
+      <!-- Radar Compass pointer -->
+      <div id="radar-compass">
+        <div class="compass-dial">
+          <span class="direction-n">N</span>
+          <span class="direction-s">S</span>
+          <span class="direction-e">E</span>
+          <span class="direction-w">W</span>
+          <div id="compass-needle"></div>
+          <div id="zombie-marker">💀</div>
+        </div>
+      </div>
+
+      <!-- F3 Debug Screen -->
+      <div id="debug-panel"></div>
+
+      <!-- Crosshair -->
+      <div class="crosshair"></div>
+
+      <!-- Block Selected Label Popup -->
+      <div id="selected-block-label">Grass Block</div>
+
+      <!-- HUD Health Bar -->
+      <div id="hud-stats">
+        <div class="health-bar-container">
+          <div id="health-fill"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Hotbar -->
+      <div class="hotbar-container" id="hotbar"></div>
+    </div>
+
+    <!-- Main Start/Pause Overlay Menu -->
+    <div id="menu-overlay">
+      <div class="menu-card">
+        <h1 id="menu-title">VOXELCRAFT</h1>
+        <button class="btn" id="play-btn">Play Game</button>
+        <button class="btn btn-secondary" id="settings-btn">World Options</button>
+        <button class="btn btn-secondary" id="controls-btn">Controls & Help</button>
+        <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 10px; font-family: monospace;">
+          Created with HTML5 & Three.js
+        </div>
+      </div>
+    </div>
+
+    <!-- World Settings Modal -->
+    <div class="modal-overlay" id="settings-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>World Options</h2>
+          <button class="btn btn-secondary" id="close-settings-btn" style="width: auto; padding: 6px 12px; font-family: sans-serif; font-weight: bold;">✕</button>
+        </div>
+        <div class="settings-group">
+          <div class="setting-item">
+            <label for="world-seed">World Seed</label>
+            <input type="number" id="world-seed" placeholder="Enter random seed...">
+          </div>
+          <div class="setting-item">
+            <label>Render Distance (Chunks)</label>
+            <div class="slider-container">
+              <input type="range" id="render-distance" min="2" max="8" step="1">
+              <span class="slider-val" id="render-distance-val">4</span>
+            </div>
+          </div>
+          <div class="setting-item">
+            <label>Player Gravity (m/s²)</label>
+            <div class="slider-container">
+              <input type="range" id="gravity-input" min="10" max="45" step="1">
+              <span class="slider-val" id="gravity-val">26</span>
+            </div>
+          </div>
+          <div class="setting-item">
+            <label class="checkbox-container">
+              <input type="checkbox" id="fly-checkbox">
+              <span>Enable Fly Mode (Key: F)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls & Help Modal -->
+    <div class="modal-overlay" id="controls-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Controls & Help</h2>
+          <button class="btn btn-secondary" id="close-controls-btn" style="width: auto; padding: 6px 12px; font-family: sans-serif; font-weight: bold;">✕</button>
+        </div>
+        <div class="controls-list">
+          <div class="control-row">
+            <span class="control-desc">Walk around</span>
+            <span class="control-key">W / A / S / D</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Look around</span>
+            <span class="control-key">Mouse Move</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Jump / Fly UP</span>
+            <span class="control-key">Space</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Crouch / Fly DOWN</span>
+            <span class="control-key">Left Shift</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Toggle Fly Mode</span>
+            <span class="control-key">F / Double Space</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Change Camera View</span>
+            <span class="control-key">V / F5</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Break Block</span>
+            <span class="control-key">Left Click</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Place Block</span>
+            <span class="control-key">Right Click</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Select Hotbar Block</span>
+            <span class="control-key">1 - 9 / Scroll</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Creative Inventory</span>
+            <span class="control-key">Key E</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Toggle Debug (F3)</span>
+            <span class="control-key">Key N / F3</span>
+          </div>
+          <div class="control-row">
+            <span class="control-desc">Pause Menu</span>
+            <span class="control-key">ESC</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Creative Inventory Modal -->
+    <div id="inventory-overlay" class="hidden">
+      <div class="inventory-card">
+        <div class="modal-header">
+          <h2 style="font-family: var(--font-retro); font-size: 13px;">Creative Inventory</h2>
+          <button class="btn btn-secondary" id="close-inventory-btn" style="width: auto; padding: 6px 12px;">Close</button>
+        </div>
+        <div style="font-size: 11px; color: var(--color-text-dim); margin-bottom: 8px;">
+          Select a block to add to your active hotbar slot:
+        </div>
+        <div class="inventory-grid" id="inventory-grid"></div>
+      </div>
+    </div>
+
+    <!-- You Died Overlay -->
+    <div id="death-overlay" class="hidden">
+      <div class="death-card">
+        <h1 class="death-title">YOU DIED!</h1>
+        <button class="btn btn-death" id="respawn-btn">Respawn</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

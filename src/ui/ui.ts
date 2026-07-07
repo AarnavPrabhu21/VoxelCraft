@@ -1,0 +1,529 @@
+import { BlockType, BLOCKS } from '../world/block';
+import { audio } from '../audio/audio';
+
+export interface GameSettings {
+  renderDistance: number;
+  seed: number;
+  gravity: number;
+  flyMode: boolean;
+}
+
+export class UI {
+  // Active settings
+  public settings: GameSettings = {
+    renderDistance: 4,
+    seed: 12345,
+    gravity: 26.0,
+    flyMode: false
+  };
+
+  // Hotbar state
+  public hotbarSlots: BlockType[] = [
+    BlockType.GRASS,
+    BlockType.DIRT,
+    BlockType.STONE,
+    BlockType.WOOD,
+    BlockType.LEAVES,
+    BlockType.GLASS,
+    BlockType.DIAMOND,
+    BlockType.BRICK,
+    BlockType.WATER
+  ];
+  public activeSlotIndex = 0;
+
+  // UI elements
+  private overlay: HTMLElement;
+  private menuTitle: HTMLElement;
+  private playBtn: HTMLButtonElement;
+  private settingsBtn: HTMLButtonElement;
+  private settingsModal: HTMLElement;
+  private controlsModal: HTMLElement;
+  private closeSettingsBtn: HTMLButtonElement;
+  private closeControlsBtn: HTMLButtonElement;
+  private controlsBtn: HTMLButtonElement;
+  
+  // HUD elements
+  private hud: HTMLElement;
+  private hotbar: HTMLElement;
+  private debugPanel: HTMLElement;
+  private inventoryOverlay: HTMLElement;
+
+  // Settings inputs
+  private seedInput: HTMLInputElement;
+  private renderDistanceInput: HTMLInputElement;
+  private renderDistanceVal: HTMLElement;
+  private gravityInput: HTMLInputElement;
+  private gravityVal: HTMLElement;
+  private flyModeCheckbox: HTMLInputElement;
+
+  // Callback triggers
+  private onPlayCallback: (() => void) | null = null;
+  private onSettingsChangeCallback: (() => void) | null = null;
+
+  // FPS Counter
+  private lastFpsTime = 0;
+  private frameCount = 0;
+  private fps = 0;
+
+  constructor() {
+    // Select elements from DOM
+    this.overlay = document.getElementById('menu-overlay')!;
+    this.menuTitle = document.getElementById('menu-title')!;
+    this.playBtn = document.getElementById('play-btn') as HTMLButtonElement;
+    this.settingsBtn = document.getElementById('settings-btn') as HTMLButtonElement;
+    this.controlsBtn = document.getElementById('controls-btn') as HTMLButtonElement;
+    this.settingsModal = document.getElementById('settings-modal')!;
+    this.controlsModal = document.getElementById('controls-modal')!;
+    this.closeSettingsBtn = document.getElementById('close-settings-btn') as HTMLButtonElement;
+    this.closeControlsBtn = document.getElementById('close-controls-btn') as HTMLButtonElement;
+
+    this.hud = document.getElementById('hud')!;
+    this.hotbar = document.getElementById('hotbar')!;
+    this.debugPanel = document.getElementById('debug-panel')!;
+    this.inventoryOverlay = document.getElementById('inventory-overlay')!;
+
+    this.seedInput = document.getElementById('world-seed') as HTMLInputElement;
+    this.renderDistanceInput = document.getElementById('render-distance') as HTMLInputElement;
+    this.renderDistanceVal = document.getElementById('render-distance-val')!;
+    this.gravityInput = document.getElementById('gravity-input') as HTMLInputElement;
+    this.gravityVal = document.getElementById('gravity-val')!;
+    this.flyModeCheckbox = document.getElementById('fly-checkbox') as HTMLInputElement;
+
+    this.setupListeners();
+    this.renderHotbar();
+    this.renderInventory();
+    this.updateHUDBlockLabel();
+    this.createQuestHUD();
+  }
+
+  public onPlay(callback: () => void): void {
+    this.onPlayCallback = callback;
+  }
+
+  public onSettingsChange(callback: () => void): void {
+    this.onSettingsChangeCallback = callback;
+  }
+
+  private setupListeners(): void {
+    // Prevent spacebar from auto-triggering button actions
+    window.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.code === 'Space') {
+        if (document.activeElement instanceof HTMLButtonElement) {
+          e.preventDefault();
+          document.activeElement.blur();
+        }
+      }
+    });
+
+    // Blur any button on click so they do not retain focus
+    document.addEventListener('click', (e) => {
+      if (e.target instanceof HTMLButtonElement) {
+        e.target.blur();
+      }
+    });
+
+    // 1. Play Button
+    this.playBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      if (this.onPlayCallback) {
+        this.onPlayCallback();
+      }
+    });
+
+    // 2. Settings Modal open/close
+    this.settingsBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      this.settingsModal.classList.add('active');
+    });
+    this.closeSettingsBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      this.settingsModal.classList.remove('active');
+    });
+
+    // 3. Controls Modal open/close
+    this.controlsBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      this.controlsModal.classList.add('active');
+    });
+    this.closeControlsBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      this.controlsModal.classList.remove('active');
+    });
+
+    // 4. Bind Input Values
+    this.seedInput.value = this.settings.seed.toString();
+    this.seedInput.addEventListener('change', () => {
+      let seedVal = parseInt(this.seedInput.value);
+      if (isNaN(seedVal)) seedVal = Math.floor(Math.random() * 10000);
+      this.settings.seed = seedVal;
+      this.seedInput.value = seedVal.toString();
+      if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
+    });
+
+    this.renderDistanceInput.value = this.settings.renderDistance.toString();
+    this.renderDistanceVal.innerText = this.settings.renderDistance.toString();
+    this.renderDistanceInput.addEventListener('input', () => {
+      const val = parseInt(this.renderDistanceInput.value);
+      this.settings.renderDistance = val;
+      this.renderDistanceVal.innerText = val.toString();
+      if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
+    });
+
+    this.gravityInput.value = this.settings.gravity.toString();
+    this.gravityVal.innerText = this.settings.gravity.toString();
+    this.gravityInput.addEventListener('input', () => {
+      const val = parseFloat(this.gravityInput.value);
+      this.settings.gravity = val;
+      this.gravityVal.innerText = val.toString();
+      if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
+    });
+
+    this.flyModeCheckbox.checked = this.settings.flyMode;
+    this.flyModeCheckbox.addEventListener('change', () => {
+      this.settings.flyMode = this.flyModeCheckbox.checked;
+      if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
+    });
+
+    // 5. Hotbar Selection via Number Keys (1-9) and toggles
+    window.addEventListener('keydown', (e) => {
+      // Ignore if user is typing inside an input field
+      if (document.activeElement instanceof HTMLInputElement) return;
+
+      const isInventoryOpen = !this.inventoryOverlay.classList.contains('hidden');
+      const isMenuOpen = !this.overlay.classList.contains('hidden');
+      
+      // If the pause menu is active and inventory is closed, ignore other controls
+      if (isMenuOpen && !isInventoryOpen) {
+        return;
+      }
+      
+      if (e.code.startsWith('Digit') && !isInventoryOpen && !e.shiftKey) {
+        const digit = parseInt(e.code.replace('Digit', ''));
+        if (digit >= 1 && digit <= 9) {
+          audio.playClickSound();
+          this.activeSlotIndex = digit - 1;
+          this.updateHotbarSelection();
+        }
+      }
+
+      // Toggle Debug screen with F3 or N
+      if ((e.code === 'KeyN' || e.code === 'F3') && !isInventoryOpen) {
+        e.preventDefault();
+        this.debugPanel.classList.toggle('active');
+      }
+
+      // Toggle Inventory screen with E or I key (handles international layouts)
+      if (e.code === 'KeyE' || e.code === 'KeyI' || e.key === 'e' || e.key === 'E' || e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        this.toggleInventory();
+      }
+    });
+
+    // Hotbar selection via Mouse Wheel
+    window.addEventListener('wheel', (e) => {
+      if (document.pointerLockElement === null) return;
+
+      if (e.deltaY > 0) {
+        this.activeSlotIndex = (this.activeSlotIndex + 1) % 9;
+      } else {
+        this.activeSlotIndex = (this.activeSlotIndex - 1 + 9) % 9;
+      }
+      this.updateHotbarSelection();
+    });
+
+    // Close inventory on ESC or click close
+    document.getElementById('close-inventory-btn')?.addEventListener('click', () => {
+      this.toggleInventory();
+    });
+  }
+
+  // Toggle Creative Inventory Modal
+  public toggleInventory(): void {
+    try {
+      audio.playClickSound();
+      const isHidden = this.inventoryOverlay.classList.contains('hidden');
+      
+      if (!isHidden) {
+        this.inventoryOverlay.classList.add('hidden');
+        // If we close, resume game control
+        document.body.requestPointerLock();
+      } else {
+        this.inventoryOverlay.classList.remove('hidden');
+        // Release pointer lock so user can click in the inventory
+        document.exitPointerLock();
+      }
+    } catch (e) {
+      console.warn("Inventory toggle error:", e);
+    }
+  }
+
+  // Render the hotbar slots and assign correct procedural face background textures
+  private renderHotbar(): void {
+    this.hotbar.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const blockId = this.hotbarSlots[i];
+      const slot = document.createElement('div');
+      slot.classList.add('hotbar-slot');
+      if (i === this.activeSlotIndex) slot.classList.add('active');
+
+      const icon = document.createElement('div');
+      icon.classList.add('block-icon');
+      icon.style.backgroundImage = 'url()'; // Fallback
+      icon.classList.add(`block-type-${blockId}`);
+
+      slot.appendChild(icon);
+      
+      // Click slot to select it manually
+      slot.addEventListener('click', () => {
+        audio.playClickSound();
+        this.activeSlotIndex = i;
+        this.updateHotbarSelection();
+      });
+
+      this.hotbar.appendChild(slot);
+    }
+  }
+
+  private updateHotbarSelection(): void {
+    const slots = this.hotbar.querySelectorAll('.hotbar-slot');
+    slots.forEach((slot, index) => {
+      if (index === this.activeSlotIndex) {
+        slot.classList.add('active');
+      } else {
+        slot.classList.remove('active');
+      }
+    });
+    this.updateHUDBlockLabel();
+  }
+
+  private updateHUDBlockLabel(): void {
+    const blockId = this.getActiveBlock();
+    const config = BLOCKS[blockId];
+    const label = document.getElementById('selected-block-label')!;
+    label.innerText = config ? config.name : '';
+    
+    // Animate label fade-in/out
+    label.classList.remove('fade-out');
+    label.classList.add('visible');
+    
+    // Clear previous timeouts
+    if ((label as any).timeoutId) clearTimeout((label as any).timeoutId);
+    
+    (label as any).timeoutId = setTimeout(() => {
+      label.classList.add('fade-out');
+    }, 2000);
+  }
+
+  // Render Creative Inventory grid dynamically
+  private renderInventory(): void {
+    const grid = document.getElementById('inventory-grid')!;
+    grid.innerHTML = '';
+
+    // Show all available blocks except AIR
+    const availableBlocks = Object.keys(BLOCKS)
+      .map(id => parseInt(id) as BlockType)
+      .filter(id => id !== BlockType.AIR);
+
+    availableBlocks.forEach(blockId => {
+      const cell = document.createElement('div');
+      cell.classList.add('inventory-cell');
+
+      const icon = document.createElement('div');
+      icon.classList.add('block-icon');
+      icon.classList.add(`block-type-${blockId}`);
+
+      const label = document.createElement('div');
+      label.classList.add('block-name');
+      label.innerText = BLOCKS[blockId as BlockType].name;
+
+      cell.appendChild(icon);
+      cell.appendChild(label);
+
+      cell.addEventListener('click', () => {
+        // Swap block into active hotbar slot!
+        audio.playClickSound();
+        this.hotbarSlots[this.activeSlotIndex] = blockId;
+        this.renderHotbar();
+        this.updateHUDBlockLabel();
+        this.toggleInventory();
+      });
+
+      grid.appendChild(cell);
+    });
+  }
+
+  // Get current active block type selected in hotbar
+  public getActiveBlock(): BlockType {
+    return this.hotbarSlots[this.activeSlotIndex];
+  }
+
+  public getActiveSlotIndex(): number {
+    return this.activeSlotIndex;
+  }
+
+  public setSlot(slotIndex: number, blockId: BlockType): void {
+    this.hotbarSlots[slotIndex] = blockId;
+    this.renderHotbar();
+    this.updateHUDBlockLabel();
+  }
+
+  // Updates overlay status when pointer lock is lost/gained
+  public setLockStatus(locked: boolean, isPlayerDead: boolean = false): void {
+    const isInventoryOpen = !this.inventoryOverlay.classList.contains('hidden');
+
+    if (locked) {
+      this.overlay.classList.add('hidden');
+      this.hud.classList.remove('hidden');
+      this.inventoryOverlay.classList.add('hidden'); // Close inventory if mouse locked
+    } else {
+      this.hud.classList.add('hidden');
+      if (isPlayerDead) {
+        this.overlay.classList.add('hidden'); // Hide pause screen, show death screen instead
+      } else if (isInventoryOpen) {
+        this.overlay.classList.add('hidden'); // Hide pause screen, show inventory
+      } else {
+        this.overlay.classList.remove('hidden');
+        this.menuTitle.innerText = "Game Paused";
+        this.playBtn.innerText = "Resume Game";
+      }
+    }
+  }
+
+  // Update Settings checkbox dynamically if player triggers keybinds (like FlyMode with 'F')
+  public syncPlayerState(flyActive: boolean): void {
+    this.settings.flyMode = flyActive;
+    this.flyModeCheckbox.checked = flyActive;
+  }
+
+  // Update Debug Display metrics
+  public updateDebug(
+    x: number, y: number, z: number,
+    vx: number, vy: number, vz: number,
+    chunkX: number, chunkZ: number
+  ): void {
+    // 1. Calculate FPS
+    const now = performance.now();
+    this.frameCount++;
+    if (now - this.lastFpsTime >= 1000) {
+      this.fps = Math.round((this.frameCount * 1000) / (now - this.lastFpsTime));
+      this.frameCount = 0;
+      this.lastFpsTime = now;
+    }
+
+    // 2. Format HTML
+    this.debugPanel.innerHTML = `
+      <div class="debug-title">DEBUG INFO (F3)</div>
+      <div>FPS: <span class="val">${this.fps}</span></div>
+      <div>XYZ: <span class="val">${x.toFixed(2)} / ${y.toFixed(2)} / ${z.toFixed(2)}</span></div>
+      <div>Velocity: <span class="val">${vx.toFixed(1)}, ${vy.toFixed(1)}, ${vz.toFixed(1)}</span></div>
+      <div>Chunk: <span class="val">${chunkX}, ${chunkZ}</span></div>
+      <div>Render Dist: <span class="val">${this.settings.renderDistance} chunks</span></div>
+      <div>Seed: <span class="val">${this.settings.seed}</span></div>
+      <div>Fly Mode: <span class="val">${this.settings.flyMode ? 'ON' : 'OFF'}</span></div>
+      <div style="margin-top: 10px; font-size: 10px; opacity: 0.7;">Press ESC to pause / configure settings</div>
+    `;
+  }
+
+  // Update HUD dial compass and rotate zombie pointer skull
+  public updateCompass(playerYaw: number, playerPos: { x: number; z: number }, zombiePos: { x: number; z: number }, zombieAlive: boolean): void {
+    const needle = document.getElementById('compass-needle');
+    if (needle) {
+      const yawDeg = (playerYaw * 180) / Math.PI;
+      needle.style.transform = `translate(-50%, -50%) rotate(${-yawDeg}deg)`;
+    }
+
+    const marker = document.getElementById('zombie-marker');
+    if (marker) {
+      if (zombieAlive) {
+        const dx = zombiePos.x - playerPos.x;
+        const dz = zombiePos.z - playerPos.z;
+        const angleToZombie = Math.atan2(dx, dz);
+        const relativeAngle = angleToZombie - playerYaw;
+        const relativeDeg = (relativeAngle * 180) / Math.PI;
+
+        marker.style.opacity = '1';
+        marker.style.transform = `translate(-50%, -50%) rotate(${relativeDeg}deg) translate(0px, -28px) rotate(${-relativeDeg}deg)`;
+      } else {
+        marker.style.opacity = '0';
+      }
+    }
+  }
+
+  private createQuestHUD(): void {
+    const questContainer = document.createElement('div');
+    questContainer.id = 'quest-hud';
+    questContainer.innerHTML = `
+      <div class="quest-header">📋 ACTIVE TASKS</div>
+      <div class="quest-item" id="quest-explore">
+        <span class="quest-checkbox">⬜</span> Find the Village <span class="quest-indicator" id="quest-explore-dist">(0m)</span>
+      </div>
+      <div class="quest-item" id="quest-zombies">
+        <span class="quest-checkbox">⬜</span> Defeat 5 Zombies <span class="quest-indicator" id="quest-zombies-count">(0/5)</span>
+      </div>
+      <div class="quest-item" id="quest-diamonds">
+        <span class="quest-checkbox">⬜</span> Mine 3 Diamonds <span class="quest-indicator" id="quest-diamonds-count">(0/3)</span>
+      </div>
+    `;
+    this.hud.appendChild(questContainer);
+
+    // Create a big quest victory banner in the body (hidden by default)
+    const victoryBanner = document.createElement('div');
+    victoryBanner.id = 'quest-victory';
+    victoryBanner.className = 'hidden';
+    victoryBanner.innerHTML = `
+      <div class="victory-title">QUEST COMPLETED</div>
+      <div class="victory-subtitle">Hero of the Village</div>
+    `;
+    document.body.appendChild(victoryBanner);
+  }
+
+  // Quest state update helpers
+  public updateQuestExplore(distance: number, completed: boolean): void {
+    const item = document.getElementById('quest-explore');
+    const distSpan = document.getElementById('quest-explore-dist');
+    if (!item || !distSpan) return;
+
+    if (completed) {
+      item.classList.add('completed');
+      item.querySelector('.quest-checkbox')!.textContent = '✅';
+      distSpan.textContent = '(Arrived!)';
+    } else {
+      distSpan.textContent = `(${Math.floor(distance)}m)`;
+    }
+  }
+
+  public updateQuestZombies(count: number, completed: boolean): void {
+    const item = document.getElementById('quest-zombies');
+    const countSpan = document.getElementById('quest-zombies-count');
+    if (!item || !countSpan) return;
+
+    countSpan.textContent = `(${count}/5)`;
+    if (completed) {
+      item.classList.add('completed');
+      item.querySelector('.quest-checkbox')!.textContent = '✅';
+    }
+  }
+
+  public updateQuestDiamonds(count: number, completed: boolean): void {
+    const item = document.getElementById('quest-diamonds');
+    const countSpan = document.getElementById('quest-diamonds-count');
+    if (!item || !countSpan) return;
+
+    countSpan.textContent = `(${count}/3)`;
+    if (completed) {
+      item.classList.add('completed');
+      item.querySelector('.quest-checkbox')!.textContent = '✅';
+    }
+  }
+
+  public showQuestVictory(): void {
+    const banner = document.getElementById('quest-victory');
+    if (banner && banner.classList.contains('hidden')) {
+      banner.classList.remove('hidden');
+      audio.playQuestSuccessSound(); // Play arpeggio sound!
+      setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 5000);
+    }
+  }
+}
