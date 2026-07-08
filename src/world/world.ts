@@ -706,6 +706,12 @@ export class World {
       light.position.set(x + 0.5, y + 0.55, z + 0.5);
       this.scene.add(light);
       this.torchLights.set(lightKey, light);
+    } else if (type === BlockType.CANDLE) {
+      // Candle light is very much brighter than a torch (intensity 6.5, distance 30)
+      const light = new THREE.PointLight(0xffecd1, 6.5, 30);
+      light.position.set(x + 0.5, y + 0.55, z + 0.5);
+      this.scene.add(light);
+      this.torchLights.set(lightKey, light);
     }
 
     // If update is on a border, dirty the adjacent chunk to update border faces

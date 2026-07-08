@@ -363,8 +363,8 @@ export class FlyingVillain {
   public update(dt: number, playerPos: THREE.Vector3, onPlayerHit: (damage: number) => void): void {
     if (this.isDead) return;
 
-    // Check if player is inside Zombie Zone
-    const playerInZone = playerPos.x >= -100 && playerPos.x <= -10 && playerPos.z >= 10 && playerPos.z <= 100;
+    // Check if player is inside Zombie Zone (always true in Battle Mode)
+    const playerInZone = (window as any).battleModeActive || (playerPos.x >= -100 && playerPos.x <= -10 && playerPos.z >= 10 && playerPos.z <= 100);
     
     // Override target position if player is outside the zone
     const targetPos = playerInZone ? playerPos : new THREE.Vector3(-55, this.patrolAltitude, 55);
@@ -450,10 +450,12 @@ export class FlyingVillain {
     }
 
     // Constrain position within Zombie Zone bounds (X: -100 to -10, Z: 10 to 100)
-    if (this.position.x < -100) this.position.x = -100;
-    if (this.position.x > -10) this.position.x = -10;
-    if (this.position.z < 10) this.position.z = 10;
-    if (this.position.z > 100) this.position.z = 100;
+    if (!(window as any).battleModeActive) {
+      if (this.position.x < -100) this.position.x = -100;
+      if (this.position.x > -10) this.position.x = -10;
+      if (this.position.z < 10) this.position.z = 10;
+      if (this.position.z > 100) this.position.z = 100;
+    }
 
     this.mesh.position.copy(this.position);
   }

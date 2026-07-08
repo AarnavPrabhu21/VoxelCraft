@@ -10,18 +10,18 @@ import * as THREE from 'three';
 import type { Zombie } from './zombie';
 import type { Villager } from './villager';
 import type { Pet }     from './pet';
-import type { MasterZombie, MahaVillain, RajaBoss, FlyingVillain } from './enemies';
 import { audio } from '../audio/audio';
 
 /* ---- public types ---------------------------------------- */
 export interface BattleArenaConfig {
   scene:    THREE.Scene;
   player:   { position: THREE.Vector3; flyMode: boolean; health: number; maxHealth: number };
+  world:    any; // Reference to World for building/updating chunks
   zombies:  Zombie[];
-  masters:  MasterZombie[];
-  mahas:    MahaVillain[];
-  rajas:    RajaBoss[];
-  flyings:  FlyingVillain[];
+  masters:  any[];
+  mahas:    any[];
+  rajas:    any[];
+  flyings:  any[];
   villagers: Villager[];
   pets:     Pet[];
   onBattleStart: () => void;    // called when countdown reaches 0 → player can fight
@@ -36,8 +36,8 @@ const NORMAL_SKY_COLOR = new THREE.Color(0x7ec0ee);
 const NORMAL_FOG_NEAR  = 30;
 const NORMAL_FOG_FAR   = 80;
 
-/* ---- Arena world‑space anchor --- open grassy area near spawn, away from house */
-const ARENA_CENTER = new THREE.Vector3(20, 37, 20);
+/* ---- Arena world‑space anchor --- flat platform built high in the sky (y=58) */
+const ARENA_CENTER = new THREE.Vector3(184, 58, -176);
 
 /* ================================================================
    BattleArena class
@@ -47,6 +47,7 @@ export class BattleArena {
   private overlay:   HTMLElement | null = null;
   private active:    boolean = false;
   private phase:     'waiting' | 'countdown' | 'fighting' | 'over' = 'waiting';
+  private stage:     number = 1; // 1 = Horde (zombies + masters), 2 = Boss (Maha + Rajas)
   private countdownInterval: ReturnType<typeof setInterval> | null = null;
   private savedSkyColor: THREE.Color = NORMAL_SKY_COLOR.clone();
   private savedFogNear:  number = NORMAL_FOG_NEAR;
@@ -63,6 +64,7 @@ export class BattleArena {
     if (this.active) return;
     this.active = true;
     this.phase  = 'countdown';
+    this.stage  = 1; // start with Horde wave (masters + standard zombies)
 
     // 1. Save current sky
     const col = this.cfg.scene.background as THREE.Color;
@@ -76,24 +78,53 @@ export class BattleArena {
       this.cfg.scene.fog.far  = ARENA_FOG_FAR;
     }
 
-    // 3. Teleport player to arena centre (2 blocks above ground for safe landing)
+    // 3. Load chunks at the sky arena center synchronously
+    const world = this.cfg.world;
+    world.loadChunksAroundSync(ARENA_CENTER.x, ARENA_CENTER.z, 2);
+
+    // 4. Construct flat plane battle arena out of solid Stone blocks with Brick border walls
+    // Range: x in [164..204], z in [-192..-160], y = 57 floor, y = 58..60 walls.
+    for (let x = 164; x <= 204; x++) {
+      for (let z = -192; z <= -160; z++) {
+        // Floor (3 = STONE)
+        world.setBlock(x, 57, z, 3);
+        // Clear air space above floor
+        for (let y = 58; y < 64; y++) {
+          world.setBlock(x, y, z, 0); // 0 = AIR
+        }
+        // Walls (11 = BRICK)
+        if (x === 164 || x === 204 || z === -192 || z === -160) {
+          world.setBlock(x, 58, z, 11);
+          world.setBlock(x, 59, z, 11);
+          world.setBlock(x, 60, z, 11);
+        }
+      }
+    }
+
+    // Force rebuild chunk WebGL meshes synchronously so the platform renders immediately
+    while ((world as any).chunkMeshingQueue.length > 0) {
+      const chunk = (world as any).chunkMeshingQueue.shift()!;
+      (world as any).rebuildChunkMeshes(chunk);
+    }
+
+    // 5. Teleport player to flat platform center
     const p = this.cfg.player;
     if (typeof (p as any).teleport === 'function') {
-      (p as any).teleport(ARENA_CENTER.x, ARENA_CENTER.y + 2, ARENA_CENTER.z);
+      (p as any).teleport(ARENA_CENTER.x, ARENA_CENTER.y + 0.1, ARENA_CENTER.z);
     } else {
-      p.position.set(ARENA_CENTER.x, ARENA_CENTER.y + 2, ARENA_CENTER.z);
+      p.position.set(ARENA_CENTER.x, ARENA_CENTER.y + 0.1, ARENA_CENTER.z);
       if ((p as any).mesh) (p as any).mesh.position.copy(p.position);
     }
     (p as any).velocity?.set(0, 0, 0);
     (p as any).flyMode = false;
 
-    // 4. Position enemies in formation (in front of player, +Z direction)
+    // 6. Position Wave 1 standard + master enemies and hide bosses
     this._placeEnemies();
 
-    // 5. Position allies behind the player
+    // 7. Position allies behind the player
     this._placeAllies();
 
-    // 6. Build and show the overlay
+    // 8. Build and show the overlay
     this._buildOverlay();
     this._runCountdown();
   }
@@ -102,12 +133,103 @@ export class BattleArena {
   public update(): void {
     if (!this.active || this.phase !== 'fighting') return;
 
-    const allEnemiesDead = this._allEnemiesDead();
-    if (allEnemiesDead) {
-      this._endBattle(true);
-    } else if (this.cfg.player.health <= 0) {
+    if (this.stage === 1) {
+      // Wave 1: check if all standard + master zombies on the platform floor are dead
+      const aliveZombies = this.cfg.zombies.filter((z: any) => {
+        const tier = z.tier;
+        if (tier === 'raja' || tier === 'maha') return false; // skip bosses in wave 1 check
+        return !z.isDead;
+      });
+      const aliveMasters = this.cfg.masters.filter((z: any) => !z.isDead);
+
+      if (aliveZombies.length === 0 && aliveMasters.length === 0) {
+        // Trigger Wave 2: Maha Boss Fight!
+        this.stage = 2;
+        this._spawnBossWave();
+      }
+    } else if (this.stage === 2) {
+      // Wave 2: check if Maha Villains and Raja Bosses are dead
+      if (this._allBossesDead()) {
+        this._endBattle(true);
+      }
+    }
+
+    if (this.cfg.player.health <= 0) {
       this._endBattle(false);
     }
+  }
+
+  private _spawnBossWave(): void {
+    // Play dramatic quest success sound or shout
+    audio.playQuestSuccessSound();
+    
+    // Display Alert Banner: BOSS WAVE!
+    let banner = document.getElementById('pet-mode-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'pet-mode-banner';
+      document.body.appendChild(banner);
+    }
+    banner.className = 'stay';
+    banner.textContent = `⚠️ BOSS WAVE! THE MAHA VILLAIN APPEARS! ⚠️`;
+    banner.style.opacity = '1';
+    setTimeout(() => { if (banner) banner.style.opacity = '0'; }, 4000);
+
+    // Speak it
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance('BOSS WAVE!');
+        utter.rate = 0.75; utter.pitch = 0.35; utter.volume = 1;
+        window.speechSynthesis.speak(utter);
+      }
+    } catch (_) {}
+
+    // Position Bosses in front of player
+    const cx = ARENA_CENTER.x;
+    const cy = ARENA_CENTER.y;
+    const cz = ARENA_CENTER.z;
+
+    // Teleport Maha Villains
+    this.cfg.mahas.forEach((e, idx) => {
+      e.position.set(cx + (idx - 1) * 3.5, cy + 0.1, cz + 10);
+      e.mesh.position.copy(e.position);
+      e.isDead = false;
+      e.health = e.maxHealth;
+      e.mesh.visible = true;
+      e.isAggressive = true;
+      e.targetPlayer = true;
+    });
+
+    // Teleport Rajas
+    this.cfg.rajas.forEach((e, idx) => {
+      e.position.set(cx + (idx - 1) * 4.5, cy + 0.1, cz + 14);
+      e.mesh.position.copy(e.position);
+      e.isDead = false;
+      e.health = e.maxHealth;
+      e.mesh.visible = true;
+      e.isAggressive = true;
+      e.targetPlayer = true;
+    });
+
+    // Teleport Flyings
+    this.cfg.flyings.forEach((e, idx) => {
+      e.position.set(cx + (idx - 1) * 5.5, cy + 3.0, cz + 12);
+      e.mesh.position.copy(e.position);
+      e.isDead = false;
+      e.health = e.maxHealth;
+      e.mesh.visible = true;
+      e.isAggressive = true;
+    });
+  }
+
+  private _allBossesDead(): boolean {
+    const aliveBosses = [
+      ...this.cfg.mahas.filter((z: any) => !z.isDead),
+      ...this.cfg.rajas.filter((z: any) => !z.isDead),
+      ...this.cfg.flyings.filter((z: any) => !z.isDead)
+    ];
+    return aliveBosses.length === 0;
   }
 
   /** Whether battle is currently active */
@@ -123,41 +245,63 @@ export class BattleArena {
     const cy = ARENA_CENTER.y;
     const cz = ARENA_CENTER.z;
 
-    let row = 0, col = 0;
-    const cols = 12;
-    const rowGap = 3.5, colGap = 3.0;
+    // Teleport bosses far away/underground initially (Wave 1)
+    this.cfg.mahas.forEach(e => {
+      e.position.set(cx, 10, cz);
+      if (e.mesh) e.mesh.position.copy(e.position);
+      e.isAggressive = false;
+    });
+    this.cfg.rajas.forEach(e => {
+      e.position.set(cx, 10, cz);
+      if (e.mesh) e.mesh.position.copy(e.position);
+      e.isAggressive = false;
+    });
+    this.cfg.flyings.forEach(e => {
+      e.position.set(cx, 10, cz);
+      if (e.mesh) e.mesh.position.copy(e.position);
+      e.isAggressive = false;
+    });
 
-    const place = (entity: any) => {
-      if (!entity || !entity.mesh) return;
-      entity.mesh.position.set(
+    // Place Wave 1 standard + master zombies on the platform floor
+    let row = 0, col = 0;
+    const cols = 8;
+    const rowGap = 2.5, colGap = 2.0;
+
+    // Masters
+    this.cfg.masters.forEach(z => {
+      if (!z || !z.mesh) return;
+      z.position.set(
         cx + (col - cols / 2) * colGap,
-        cy,
-        cz + 10 + row * rowGap   // in FRONT (positive Z from arena centre)
+        cy + 0.1,
+        cz + 8 + row * rowGap
       );
-      entity.isAggressive = true;
-      entity.targetPlayer = true;
+      z.mesh.position.copy(z.position);
+      z.isAggressive = true;
+      z.isDead = false;
+      z.health = (z as any).maxHealth;
+      z.mesh.visible = true;
       col++;
       if (col >= cols) { col = 0; row++; }
-    };
+    });
 
-    this.cfg.rajas.forEach(e => place(e));
-    this.cfg.mahas.forEach(e => place(e));
-    this.cfg.flyings.forEach(e => place(e));
-    this.cfg.masters.forEach(e => place(e));
-
-    // Regular zombies
-    row++; col = 0;
-    const zCols = 16;
+    // Standard zombies
     this.cfg.zombies.forEach(z => {
-      if (!z || !(z as any).mesh) return;
-      (z as any).mesh.position.set(
-        cx + (col - zCols / 2) * 2.5,
-        cy,
-        cz + 10 + row * rowGap
+      const tier = (z as any).tier;
+      if (tier === 'raja' || tier === 'maha') return;
+      if (!z || !z.mesh) return;
+
+      z.position.set(
+        cx + (col - cols / 2) * colGap,
+        cy + 0.1,
+        cz + 8 + row * rowGap
       );
+      z.mesh.position.copy(z.position);
       (z as any).isAggressive = true;
+      z.isDead = false;
+      z.health = (z as any).maxHealth;
+      z.mesh.visible = true;
       col++;
-      if (col >= zCols) { col = 0; row++; }
+      if (col >= cols) { col = 0; row++; }
     });
   }
 
@@ -167,17 +311,21 @@ export class BattleArena {
     const cz = ARENA_CENTER.z;
 
     let row = 0, col = 0;
-    const cols = 10;
-    const colGap = 3.0, rowGap = 3.5;
+    const cols = 8;
+    const colGap = 2.0, rowGap = 2.5;
 
     // Villagers line up BEHIND player (negative Z)
     this.cfg.villagers.forEach(v => {
       if (!v || !v.mesh) return;
-      v.mesh.position.set(
+      v.position.set(
         cx + (col - cols / 2) * colGap,
-        cy,
+        cy + 0.1,
         cz - 6 - row * rowGap
       );
+      v.mesh.position.copy(v.position);
+      v.isDead = false;
+      v.health = (v as any).maxHealth;
+      v.mesh.visible = true;
       col++;
       if (col >= cols) { col = 0; row++; }
     });
@@ -186,23 +334,14 @@ export class BattleArena {
     this.cfg.pets.forEach((pet, i) => {
       if (!pet || !pet.mesh) return;
       const angle = (i / Math.max(1, this.cfg.pets.length)) * Math.PI * 2;
-      pet.mesh.position.set(
-        cx + Math.sin(angle) * 4,
-        cy,
-        cz - 3 + Math.cos(angle) * 4
+      pet.position.set(
+        cx + Math.sin(angle) * 3.5,
+        cy + 0.1,
+        cz - 2 + Math.cos(angle) * 3.5
       );
+      pet.mesh.position.copy(pet.position);
+      pet.mesh.visible = true;
     });
-  }
-
-  private _allEnemiesDead(): boolean {
-    const allGone = [
-      ...this.cfg.zombies.filter((z: any) => !z.isDead),
-      ...this.cfg.masters.filter((z: any) => !z.isDead),
-      ...this.cfg.mahas.filter((z: any) => !z.isDead),
-      ...this.cfg.rajas.filter((z: any) => !z.isDead),
-      ...this.cfg.flyings.filter((z: any) => !z.isDead),
-    ];
-    return allGone.length === 0;
   }
 
   /* ── Countdown UI ────────────────────────────────────────── */

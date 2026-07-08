@@ -27,6 +27,7 @@ html, body {
   background-color: var(--color-bg);
   font-family: var(--font-sans);
   color: var(--color-text);
+  touch-action: none; /* Prevent scroll-drag, pinch-zoom, rubber-banding */
 }
 
 canvas {
@@ -37,6 +38,7 @@ canvas {
   top: 0;
   left: 0;
   z-index: 1;
+  touch-action: none;
 }
 
 /* -----------------------------------------

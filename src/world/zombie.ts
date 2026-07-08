@@ -287,9 +287,9 @@ export class Zombie {
     // Check if player is inside an enclosed house
     const isPlayerSafe = isPlayerInEnclosedHouse(playerPos.x, playerPos.y, playerPos.z, world);
 
-    // AI Logic: track target if nearby, player is in Zombie Zone, and player is not inside a safe house
-    const playerInZone = isPlayerInZombieZone(playerPos.x, playerPos.z);
-    const shouldTrack = playerInZone && targetDist < 25 && targetDist > 1.0 && !(isPlayerTarget && isPlayerSafe);
+    // AI Logic: track target if nearby, player is in Zombie Zone, and player is not inside a safe house (always track in Battle Mode)
+    const playerInZone = (window as any).battleModeActive || isPlayerInZombieZone(playerPos.x, playerPos.z);
+    const shouldTrack = (playerInZone && targetDist < 35 && targetDist > 1.0) && !(isPlayerTarget && isPlayerSafe);
 
     if (shouldTrack) {
       // Rotate body to face target
@@ -322,10 +322,12 @@ export class Zombie {
     this.applyPhysics(dt, world);
 
     // Constrain position within Zombie Zone bounds (X: -100 to -10, Z: 10 to 100)
-    if (this.position.x < -100) { this.position.x = -100; this.velocity.x = 0; }
-    if (this.position.x > -10) { this.position.x = -10; this.velocity.x = 0; }
-    if (this.position.z < 10) { this.position.z = 10; this.velocity.z = 0; }
-    if (this.position.z > 100) { this.position.z = 100; this.velocity.z = 0; }
+    if (!(window as any).battleModeActive) {
+      if (this.position.x < -100) { this.position.x = -100; this.velocity.x = 0; }
+      if (this.position.x > -10) { this.position.x = -10; this.velocity.x = 0; }
+      if (this.position.z < 10) { this.position.z = 10; this.velocity.z = 0; }
+      if (this.position.z > 100) { this.position.z = 100; this.velocity.z = 0; }
+    }
 
     // Sync mesh position
     this.mesh.position.copy(this.position);

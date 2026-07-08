@@ -161,8 +161,12 @@
           <h2 style="font-family: var(--font-retro); font-size: 13px;">Creative Inventory</h2>
           <button class="btn btn-secondary" id="close-inventory-btn" style="width: auto; padding: 6px 12px;">Close</button>
         </div>
+        <div id="hand-selector-container" style="display: flex; gap: 10px; margin-bottom: 12px;">
+          <button class="btn" id="select-hand-right-btn" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; cursor: pointer; font-weight: bold; border-radius: 6px;">🫱 Right Hand Slot</button>
+          <button class="btn btn-secondary" id="select-hand-left-btn" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px;">🫲 Left Hand Slot</button>
+        </div>
         <div style="font-size: 11px; color: var(--color-text-dim); margin-bottom: 8px;">
-          Select a block to add to your active hotbar slot:
+          Select a block to add to your chosen hand slot:
         </div>
         <div class="inventory-grid" id="inventory-grid"></div>
       </div>

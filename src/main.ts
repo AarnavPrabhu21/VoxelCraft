@@ -485,6 +485,7 @@ document.getElementById('btn-battle-mode')?.addEventListener('click', () => {
   battleArenaInstance = new BattleArena({
     scene,
     player,
+    world,
     zombies:   allZombies,
     masters:   allMasters,
     mahas:     allMahas,
@@ -844,11 +845,14 @@ function meleeHitCheck(reach: number, damage: number, shake: number, isHeavyKnoc
   }
 }
 
-function spawnProjectile(type: BlockType, speed: number, gravity: number) {
+function spawnProjectile(type: BlockType, speed: number, gravity: number, isLeftHand: boolean = false) {
   const lookDir = new THREE.Vector3();
   camera.getWorldDirection(lookDir);
 
   const startPos = camera.position.clone().add(lookDir.clone().multiplyScalar(0.45));
+  const rightDir = new THREE.Vector3(0, 1, 0).cross(lookDir).normalize();
+  const offsetAmount = isLeftHand ? -0.22 : 0.22;
+  startPos.addScaledVector(rightDir, offsetAmount);
   
   let geo: THREE.BufferGeometry;
   let mat: THREE.Material;
@@ -906,10 +910,14 @@ function spawnProjectile(type: BlockType, speed: number, gravity: number) {
   });
 }
 
-function fireWeapon(activeBlock: BlockType) {
+function fireWeapon(activeBlock: BlockType, isLeftHand: boolean = false) {
   if (weaponCooldown > 0) return;
 
-  player.triggerWeaponAttack();
+  if (isLeftHand) {
+    player.triggerFpLeftSwing();
+  } else {
+    player.triggerWeaponAttack();
+  }
 
   if (activeBlock === BlockType.SWORD) {
     weaponCooldown = 0.22;
@@ -925,25 +933,25 @@ function fireWeapon(activeBlock: BlockType) {
     weaponCooldown = 0.32;
     audio.playPistolFireSound();
     shakeIntensity = 0.08;
-    spawnProjectile(BlockType.GUN, 42, 0);
+    spawnProjectile(BlockType.GUN, 42, 0, isLeftHand);
   }
   else if (activeBlock === BlockType.AK47) {
     weaponCooldown = 0.09;
     audio.playAKFireSound();
     shakeIntensity = 0.05 + Math.random() * 0.03;
-    spawnProjectile(BlockType.AK47, 48, 0);
+    spawnProjectile(BlockType.AK47, 48, 0, isLeftHand);
   }
   else if (activeBlock === BlockType.ARROW || activeBlock === BlockType.FIRE_ARROW) {
     weaponCooldown = 0.58;
     audio.playBowShootSound();
     shakeIntensity = 0.04;
-    spawnProjectile(activeBlock, 25, 7.5);
+    spawnProjectile(activeBlock, 25, 7.5, isLeftHand);
   }
   else if (activeBlock === BlockType.RPG) {
     weaponCooldown = 0.95;
     audio.playRPGFireSound();
     shakeIntensity = 0.24;
-    spawnProjectile(BlockType.RPG, 16, 0);
+    spawnProjectile(BlockType.RPG, 16, 0, isLeftHand);
   }
   else if (activeBlock === BlockType.TORCH) {
     weaponCooldown = 0.3;
@@ -953,33 +961,33 @@ function fireWeapon(activeBlock: BlockType) {
   else if (activeBlock === BlockType.STICKY_BOMB) {
     weaponCooldown = 0.5;
     audio.playSwordSwooshSound();
-    spawnProjectile(BlockType.STICKY_BOMB, 15, 8.0);
+    spawnProjectile(BlockType.STICKY_BOMB, 15, 8.0, isLeftHand);
   }
   else if (activeBlock === BlockType.GRENADE) {
     weaponCooldown = 0.5;
     audio.playSwordSwooshSound();
-    spawnProjectile(BlockType.GRENADE, 14, 9.0);
+    spawnProjectile(BlockType.GRENADE, 14, 9.0, isLeftHand);
   }
   else if (activeBlock === BlockType.ATOM_BOMB) {
     weaponCooldown = 1.2;
     audio.playRPGFireSound();
-    spawnProjectile(BlockType.ATOM_BOMB, 10, 9.0);
+    spawnProjectile(BlockType.ATOM_BOMB, 10, 9.0, isLeftHand);
   }
   else if (activeBlock === BlockType.HYDROGEN_BOMB) {
     weaponCooldown = 1.5;
     audio.playRPGFireSound();
-    spawnProjectile(BlockType.HYDROGEN_BOMB, 8, 9.0);
+    spawnProjectile(BlockType.HYDROGEN_BOMB, 8, 9.0, isLeftHand);
   }
   else if (activeBlock === BlockType.TIME_BOMB) {
     weaponCooldown = 0.8;
     audio.playSwordSwooshSound();
-    spawnProjectile(BlockType.TIME_BOMB, 12, 9.0);
+    spawnProjectile(BlockType.TIME_BOMB, 12, 9.0, isLeftHand);
   }
   else if (activeBlock === BlockType.MASTER_WEAPON) {
     weaponCooldown = 0.12;
     audio.playAKFireSound();
     shakeIntensity = 0.15;
-    spawnProjectile(BlockType.MASTER_WEAPON, 35, 0);
+    spawnProjectile(BlockType.MASTER_WEAPON, 35, 0, isLeftHand);
   }
   else if (activeBlock === BlockType.AXE) {
     weaponCooldown = 0.18; // fast swing
@@ -1137,6 +1145,15 @@ function triggerExplosionOfType(type: BlockType, pos: THREE.Vector3) {
 function triggerGameAction(button: number): void {
   if (!player.isLocked || player.isDead) return;
 
+  const leftBlock = player.leftHandBlock;
+  const activeBlock = ui.getActiveBlock();
+
+  // If right-clicked and left hand holds a weapon, fire the left hand weapon!
+  if (button === 2 && leftBlock !== BlockType.AIR && isWeapon(leftBlock)) {
+    fireWeapon(leftBlock, true);
+    return;
+  }
+
   if (button === 0) {
     // Trigger right FP hand swing on any left click
     player.triggerFpRightSwing();
@@ -1146,10 +1163,9 @@ function triggerGameAction(button: number): void {
     player.triggerFpLeftSwing();
   }
 
-  const activeBlock = ui.getActiveBlock();
   if (isWeapon(activeBlock)) {
     if (button === 0) {
-      fireWeapon(activeBlock);
+      fireWeapon(activeBlock, false);
       return; // Block default mining triggers for weapons
     }
     // Right-click placing for Torch is allowed, so bypass return for TORCH on right-click!
@@ -1285,7 +1301,10 @@ window.addEventListener('contextmenu', e => e.preventDefault());
 // 8. Settings, Options, and Respawn buttons binding
 ui.onPlay(() => {
   if (player.isDead) return;
-  document.body.requestPointerLock();
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (!isTouch) {
+    document.body.requestPointerLock();
+  }
 });
 
 ui.onSettingsChange(() => {
@@ -1439,7 +1458,10 @@ respawnBtn.addEventListener('click', () => {
   if (victoryBanner) victoryBanner.classList.add('hidden');
 
   // Request pointer lock to resume
-  document.body.requestPointerLock();
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (!isTouch) {
+    document.body.requestPointerLock();
+  }
 });
 
 // Watch pointer lock states
@@ -2234,12 +2256,16 @@ function animate() {
             // Auto-exit: teleport player outside the changing room cabin
             player.teleport(-160, 36.1, -165);
             // Re-lock pointer to resume gameplay immediately
-            document.body.requestPointerLock();
+            const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+            if (!isTouch) {
+              document.body.requestPointerLock();
+            }
           });
         });
       }
       skinMenu.style.display = 'flex';
-      if (document.pointerLockElement === document.body) {
+      const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      if (!isTouch && document.pointerLockElement === document.body) {
         document.exitPointerLock();
       }
     } else {
@@ -2466,7 +2492,8 @@ loginUI.onLogout(async () => {
     loginUI.hideUserChip();
     loginUI.showOverlay(IS_CONFIGURED);
     // Pause pointer lock
-    if (document.pointerLockElement === document.body) document.exitPointerLock();
+    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (!isTouch && document.pointerLockElement === document.body) document.exitPointerLock();
   }
 });
 

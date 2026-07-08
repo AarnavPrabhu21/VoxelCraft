@@ -143,8 +143,9 @@ export class Player {
     rHandMesh.position.y = -0.25;
     this.fpRightHand.add(rArmMesh);
     this.fpRightHand.add(rHandMesh);
-    // Position: right side, lower screen edge
-    this.fpRightHand.position.set(0.28, -0.32, -0.45);
+    // Position: right side, lower screen edge (Minecraft forward-tilted style)
+    this.fpRightHand.position.set(0.32, -0.28, -0.42);
+    this.fpRightHand.rotation.set(-Math.PI / 4, -Math.PI / 8, Math.PI / 12);
     this.fpRightHand.renderOrder = 999;
     this.camera.add(this.fpRightHand);
 
@@ -154,8 +155,9 @@ export class Player {
     lHandMesh.position.y = -0.25;
     this.fpLeftHand.add(lArmMesh);
     this.fpLeftHand.add(lHandMesh);
-    // Position: left side, lower screen edge
-    this.fpLeftHand.position.set(-0.28, -0.32, -0.45);
+    // Position: left side, lower screen edge (Minecraft forward-tilted style)
+    this.fpLeftHand.position.set(-0.32, -0.28, -0.42);
+    this.fpLeftHand.rotation.set(-Math.PI / 4, Math.PI / 8, -Math.PI / 12);
     this.fpLeftHand.renderOrder = 999;
     this.camera.add(this.fpLeftHand);
   }
@@ -199,6 +201,35 @@ export class Player {
     });
     this.rightLeg.traverse(c => {
       if (c instanceof THREE.Mesh) (c.material as THREE.MeshLambertMaterial).color.setHex(pantsColor);
+    });
+
+    // Dynamically update first-person hand mesh colors (Steve, Molten Titan, Royal, Stealth, Crimson Warrior)
+    this.fpRightHand.traverse(c => {
+      if (c instanceof THREE.Mesh) {
+        const mat = c.material as THREE.MeshLambertMaterial;
+        if (c.geometry instanceof THREE.BoxGeometry) {
+          const params = (c.geometry as THREE.BoxGeometry).parameters;
+          if (params.height > 0.2) {
+            mat.color.setHex(shirtColor);
+          } else {
+            mat.color.setHex(headColor);
+          }
+        }
+      }
+    });
+
+    this.fpLeftHand.traverse(c => {
+      if (c instanceof THREE.Mesh) {
+        const mat = c.material as THREE.MeshLambertMaterial;
+        if (c.geometry instanceof THREE.BoxGeometry) {
+          const params = (c.geometry as THREE.BoxGeometry).parameters;
+          if (params.height > 0.2) {
+            mat.color.setHex(shirtColor);
+          } else {
+            mat.color.setHex(headColor);
+          }
+        }
+      }
     });
   }
 
@@ -555,6 +586,26 @@ export class Player {
   }
 
   // --- WEAPONS MANAGEMENT & ANIMATIONS ---
+  private updateGroupDepthAndRenderOrder(group: THREE.Group, isFirstPerson: boolean): void {
+    const depthTestVal = !isFirstPerson;
+    const renderOrderVal = isFirstPerson ? 1000 : 0;
+    
+    group.traverse(c => {
+      if (c instanceof THREE.Mesh) {
+        c.renderOrder = renderOrderVal;
+        if (Array.isArray(c.material)) {
+          c.material.forEach(m => {
+            m.depthTest = depthTestVal;
+            m.depthWrite = depthTestVal;
+          });
+        } else if (c.material) {
+          c.material.depthTest = depthTestVal;
+          c.material.depthWrite = depthTestVal;
+        }
+      }
+    });
+  }
+
   public updateHeldWeapon(_dt: number, activeBlock: BlockType): void {
     // 1. Right Hand (Primary) Block/Weapon Mesh Management
     const expectedRight = (activeBlock !== BlockType.AIR) ? activeBlock : null;
@@ -575,6 +626,7 @@ export class Player {
         correctParent.add(this.heldWeaponGroup);
         this.heldWeaponGroup.position.set(0, -0.31, 0.05);
         this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
+        this.updateGroupDepthAndRenderOrder(this.heldWeaponGroup, this.cameraMode === 0);
       }
     }
 
@@ -597,6 +649,7 @@ export class Player {
         correctParent.add(this.heldLeftWeaponGroup);
         this.heldLeftWeaponGroup.position.set(0, -0.31, 0.05);
         this.heldLeftWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
+        this.updateGroupDepthAndRenderOrder(this.heldLeftWeaponGroup, this.cameraMode === 0);
       }
     }
 
@@ -611,6 +664,7 @@ export class Player {
         this.heldWeaponGroup.position.set(0, -0.31, 0.05);
         this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
+      this.updateGroupDepthAndRenderOrder(this.heldWeaponGroup, this.cameraMode === 0);
     }
 
     if (this.heldLeftWeaponGroup) {
@@ -623,6 +677,7 @@ export class Player {
         this.heldLeftWeaponGroup.position.set(0, -0.31, 0.05);
         this.heldLeftWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
+      this.updateGroupDepthAndRenderOrder(this.heldLeftWeaponGroup, this.cameraMode === 0);
     }
   }
 
@@ -644,6 +699,7 @@ export class Player {
   }
 
   /** Update first-person hand idle bob + swing animation */
+  /** Update first-person hand idle bob + swing animation */
   private updateFPHands(dt: number): void {
     const inFirstPerson = this.cameraMode === 0;
     this.fpRightHand.visible = inFirstPerson;
@@ -652,12 +708,25 @@ export class Player {
 
     // Idle gentle bob
     const t = performance.now() * 0.002;
-    const bob = Math.sin(t) * 0.005;
+    const bob = Math.sin(t) * 0.004;
 
-    // --- Right hand ---
-    const baseRX = 0.28;
-    const baseRY = -0.32;
-    const baseRZ = -0.45;
+    // Walking sway/bob
+    const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
+    let walkBobX = 0;
+    let walkBobY = 0;
+    let walkBobZ = 0;
+    
+    if (this.isGrounded && horizSpeed > 0.1) {
+      const bobTime = performance.now() * 0.012;
+      walkBobX = Math.sin(bobTime) * 0.022; // sway side to side
+      walkBobY = Math.abs(Math.sin(bobTime * 2)) * 0.014; // bounce up and down
+      walkBobZ = Math.cos(bobTime) * 0.018; // forward-backward shift
+    }
+
+    // --- Right hand --- (Minecraft forward-tilted base)
+    const baseRX = 0.32;
+    const baseRY = -0.28;
+    const baseRZ = -0.42;
 
     if (this.isFpRightSwing) {
       this.fpRightSwingTimer += dt * 8;
@@ -665,18 +734,28 @@ export class Player {
         this.isFpRightSwing = false;
         this.fpRightSwingTimer = 0;
       }
-      const sw = Math.sin(this.fpRightSwingTimer * Math.PI);
-      this.fpRightHand.position.set(baseRX - sw * 0.12, baseRY + bob + sw * 0.08, baseRZ - sw * 0.2);
-      this.fpRightHand.rotation.set(sw * -0.8, sw * -0.4, sw * 0.2);
+      const sw = Math.sin(this.fpRightSwingTimer * Math.PI); // swing curve
+      
+      // Arc swing position + rotation
+      this.fpRightHand.position.set(
+        baseRX - sw * 0.08 + walkBobX,
+        baseRY - sw * 0.12 + bob + walkBobY,
+        baseRZ - sw * 0.18 + walkBobZ
+      );
+      this.fpRightHand.rotation.set(
+        -Math.PI / 4 - sw * 0.9,
+        -Math.PI / 8 - sw * 0.5,
+        Math.PI / 12 + sw * 0.3
+      );
     } else {
-      this.fpRightHand.position.set(baseRX, baseRY + bob, baseRZ);
-      this.fpRightHand.rotation.set(0, 0, 0);
+      this.fpRightHand.position.set(baseRX + walkBobX, baseRY + bob + walkBobY, baseRZ + walkBobZ);
+      this.fpRightHand.rotation.set(-Math.PI / 4, -Math.PI / 8, Math.PI / 12);
     }
 
-    // --- Left hand ---
-    const baseLX = -0.28;
-    const baseLY = -0.32;
-    const baseLZ = -0.45;
+    // --- Left hand --- (Minecraft forward-tilted base)
+    const baseLX = -0.32;
+    const baseLY = -0.28;
+    const baseLZ = -0.42;
 
     if (this.isFpLeftSwing) {
       this.fpLeftSwingTimer += dt * 8;
@@ -685,11 +764,21 @@ export class Player {
         this.fpLeftSwingTimer = 0;
       }
       const sw = Math.sin(this.fpLeftSwingTimer * Math.PI);
-      this.fpLeftHand.position.set(baseLX + sw * 0.12, baseLY + bob + sw * 0.08, baseLZ - sw * 0.2);
-      this.fpLeftHand.rotation.set(sw * -0.8, sw * 0.4, sw * -0.2);
+      
+      // Arc swing position + rotation
+      this.fpLeftHand.position.set(
+        baseLX + sw * 0.08 + walkBobX,
+        baseLY - sw * 0.12 + bob + walkBobY,
+        baseLZ - sw * 0.18 + walkBobZ
+      );
+      this.fpLeftHand.rotation.set(
+        -Math.PI / 4 - sw * 0.9,
+        Math.PI / 8 + sw * 0.5,
+        -Math.PI / 12 - sw * 0.3
+      );
     } else {
-      this.fpLeftHand.position.set(baseLX, baseLY + bob, baseLZ);
-      this.fpLeftHand.rotation.set(0, 0, 0);
+      this.fpLeftHand.position.set(baseLX + walkBobX, baseLY + bob + walkBobY, baseLZ + walkBobZ);
+      this.fpLeftHand.rotation.set(-Math.PI / 4, Math.PI / 8, -Math.PI / 12);
     }
   }
 

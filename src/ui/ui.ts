@@ -30,6 +30,7 @@ export class UI {
     BlockType.WATER
   ];
   public activeSlotIndex = 0;
+  private targetHandEquip: 'right' | 'left' = 'right';
 
   // UI elements
   private overlay: HTMLElement;
@@ -235,6 +236,34 @@ export class UI {
     document.getElementById('close-inventory-btn')?.addEventListener('click', () => {
       this.toggleInventory();
     });
+
+    // Hand Selector Buttons
+    const rBtn = document.getElementById('select-hand-right-btn') as HTMLButtonElement;
+    const lBtn = document.getElementById('select-hand-left-btn') as HTMLButtonElement;
+
+    rBtn?.addEventListener('click', () => {
+      audio.playClickSound();
+      this.targetHandEquip = 'right';
+      rBtn.style.background = 'var(--color-primary)';
+      rBtn.style.borderColor = 'var(--color-primary)';
+      rBtn.style.color = '#fff';
+
+      lBtn.style.background = 'rgba(255,255,255,0.06)';
+      lBtn.style.borderColor = 'rgba(255,255,255,0.15)';
+      lBtn.style.color = 'rgba(255,255,255,0.7)';
+    });
+
+    lBtn?.addEventListener('click', () => {
+      audio.playClickSound();
+      this.targetHandEquip = 'left';
+      lBtn.style.background = 'var(--color-primary)';
+      lBtn.style.borderColor = 'var(--color-primary)';
+      lBtn.style.color = '#fff';
+
+      rBtn.style.background = 'rgba(255,255,255,0.06)';
+      rBtn.style.borderColor = 'rgba(255,255,255,0.15)';
+      rBtn.style.color = 'rgba(255,255,255,0.7)';
+    });
   }
 
   // Toggle Creative Inventory Modal
@@ -243,14 +272,19 @@ export class UI {
       audio.playClickSound();
       const isHidden = this.inventoryOverlay.classList.contains('hidden');
       
+      const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
       if (!isHidden) {
         this.inventoryOverlay.classList.add('hidden');
         // If we close, resume game control
-        document.body.requestPointerLock();
+        if (!isTouch) {
+          document.body.requestPointerLock();
+        }
       } else {
         this.inventoryOverlay.classList.remove('hidden');
         // Release pointer lock so user can click in the inventory
-        document.exitPointerLock();
+        if (!isTouch && document.pointerLockElement) {
+          document.exitPointerLock();
+        }
       }
     } catch (e) {
       console.warn("Inventory toggle error:", e);
@@ -339,16 +373,21 @@ export class UI {
       cell.appendChild(icon);
       cell.appendChild(label);
 
-      // Left-click = assign to RIGHT hand (active hotbar slot)
+      // Click cell = assign to targeted hand (Right or Left hand)
       cell.addEventListener('click', () => {
         audio.playClickSound();
-        this.hotbarSlots[this.activeSlotIndex] = blockId;
-        this.renderHotbar();
-        this.updateHUDBlockLabel();
+        if (this.targetHandEquip === 'right') {
+          this.hotbarSlots[this.activeSlotIndex] = blockId;
+          this.renderHotbar();
+          this.updateHUDBlockLabel();
+        } else {
+          this.leftHandBlock = blockId;
+          this.updateHandLabels();
+        }
         this.toggleInventory();
       });
 
-      // Right-click = assign to LEFT hand
+      // Shortcut: Right-click = always assign to LEFT hand
       cell.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();

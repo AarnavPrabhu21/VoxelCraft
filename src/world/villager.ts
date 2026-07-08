@@ -221,11 +221,13 @@ export class Villager {
     }
 
     // Village boundary: villagers stay within X: 108-192, Z: 108-192
-    const VX0 = 108, VX1 = 192, VZ0 = 108, VZ1 = 192;
-    if (this.position.x < VX0) { this.position.x = VX0; this.velocity.x = Math.abs(this.velocity.x); this.chooseNewWanderDirection(); }
-    if (this.position.x > VX1) { this.position.x = VX1; this.velocity.x = -Math.abs(this.velocity.x); this.chooseNewWanderDirection(); }
-    if (this.position.z < VZ0) { this.position.z = VZ0; this.velocity.z = Math.abs(this.velocity.z); this.chooseNewWanderDirection(); }
-    if (this.position.z > VZ1) { this.position.z = VZ1; this.velocity.z = -Math.abs(this.velocity.z); this.chooseNewWanderDirection(); }
+    if (!(window as any).battleModeActive) {
+      const VX0 = 108, VX1 = 192, VZ0 = 108, VZ1 = 192;
+      if (this.position.x < VX0) { this.position.x = VX0; this.velocity.x = Math.abs(this.velocity.x); this.chooseNewWanderDirection(); }
+      if (this.position.x > VX1) { this.position.x = VX1; this.velocity.x = -Math.abs(this.velocity.x); this.chooseNewWanderDirection(); }
+      if (this.position.z < VZ0) { this.position.z = VZ0; this.velocity.z = Math.abs(this.velocity.z); this.chooseNewWanderDirection(); }
+      if (this.position.z > VZ1) { this.position.z = VZ1; this.velocity.z = -Math.abs(this.velocity.z); this.chooseNewWanderDirection(); }
+    }
     // Apply gravity
     if (!this.isGrounded) {
       this.velocity.y -= this.gravity * dt;
