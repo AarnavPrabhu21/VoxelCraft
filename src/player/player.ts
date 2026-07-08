@@ -10,8 +10,18 @@ export class Player {
   // Weapons State
   private currentWeaponType: BlockType | null = null;
   private heldWeaponGroup: THREE.Group | null = null;
-  private weaponSwingTimer = 0;
-  private isWeaponSwing = false;
+
+  // ── First-person hand viewmodels ──────────────────────────
+  // These two groups are added directly to the camera so they
+  // always render at the bottom of the screen in first-person.
+  private fpRightHand: THREE.Group = new THREE.Group();
+  private fpLeftHand:  THREE.Group = new THREE.Group();
+  private fpRightSwingTimer = 0;
+  private fpLeftSwingTimer  = 0;
+  private isFpRightSwing = false;
+  private isFpLeftSwing  = false;
+  // Secondary (left-hand) block type
+  public leftHandBlock: BlockType = BlockType.AIR;
 
   // Physics properties
   public position = new THREE.Vector3(0, 40, 0);
@@ -65,6 +75,7 @@ export class Player {
     this.camera.rotation.order = 'YXZ';
 
     this.buildPlayerMesh();
+    this.buildFPHands();
     this.setupInputs();
   }
 
@@ -119,6 +130,34 @@ export class Player {
     rightLegMesh.position.y = -0.35;
     this.rightLeg.add(rightLegMesh);
     this.mesh.add(this.rightLeg);
+  }
+
+  // ── Build the two always-visible first-person hand meshes ──
+  private buildFPHands(): void {
+    const skinMat  = new THREE.MeshLambertMaterial({ color: 0xffdbac, depthTest: false });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0x008080, depthTest: false });
+
+    // Right hand (PRIMARY — lower-right of screen)
+    const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.38, 0.10), shirtMat);
+    const rHandMesh = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), skinMat);
+    rHandMesh.position.y = -0.25;
+    this.fpRightHand.add(rArmMesh);
+    this.fpRightHand.add(rHandMesh);
+    // Position: right side, lower screen edge
+    this.fpRightHand.position.set(0.28, -0.32, -0.45);
+    this.fpRightHand.renderOrder = 999;
+    this.camera.add(this.fpRightHand);
+
+    // Left hand (SECONDARY — lower-left of screen)
+    const lArmMesh  = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.38, 0.10), shirtMat);
+    const lHandMesh = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.10), skinMat);
+    lHandMesh.position.y = -0.25;
+    this.fpLeftHand.add(lArmMesh);
+    this.fpLeftHand.add(lHandMesh);
+    // Position: left side, lower screen edge
+    this.fpLeftHand.position.set(-0.28, -0.32, -0.45);
+    this.fpLeftHand.renderOrder = 999;
+    this.camera.add(this.fpLeftHand);
   }
 
   public setSkin(skinType: string): void {
@@ -249,8 +288,9 @@ export class Player {
     }
   }
 
-  public update(dt: number, activeBlock: BlockType): void {
+  public update(dt: number, activeBlock: BlockType, leftBlock: BlockType): void {
     if (this.isDead) return;
+    this.leftHandBlock = leftBlock;
     dt = Math.min(dt, 0.1);
 
     // Apply movement inputs to velocity
@@ -267,6 +307,9 @@ export class Player {
 
     // Play held weapon meshes & animations
     this.updateHeldWeapon(dt, activeBlock);
+
+    // Update first-person hand viewmodels
+    this.updateFPHands(dt);
 
     // Play footstep sounds
     this.handleStepSounds(dt);
@@ -412,19 +455,36 @@ export class Player {
 
     // Walking animation swing (only if moving on ground)
     const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
+    
+    // Check swing states to override arm rotation
+    if (this.isFpRightSwing) {
+      const sw = Math.sin(this.fpRightSwingTimer * Math.PI);
+      this.rightArm.rotation.x = -sw * 1.5;
+    } else if (this.isGrounded && horizSpeed > 0.1) {
+      const time = performance.now() * 0.0095;
+      const swingAngle = Math.sin(time) * 0.55;
+      this.rightArm.rotation.x = swingAngle;
+    } else {
+      this.rightArm.rotation.x += (0 - this.rightArm.rotation.x) * 10 * dt;
+    }
+
+    if (this.isFpLeftSwing) {
+      const sw = Math.sin(this.fpLeftSwingTimer * Math.PI);
+      this.leftArm.rotation.x = -sw * 1.5;
+    } else if (this.isGrounded && horizSpeed > 0.1) {
+      const time = performance.now() * 0.0095;
+      const swingAngle = Math.sin(time) * 0.55;
+      this.leftArm.rotation.x = -swingAngle;
+    } else {
+      this.leftArm.rotation.x += (0 - this.leftArm.rotation.x) * 10 * dt;
+    }
+
     if (this.isGrounded && horizSpeed > 0.1) {
       const time = performance.now() * 0.0095;
-      // Oscillate rotation angles
       const swingAngle = Math.sin(time) * 0.55;
-      
-      this.rightArm.rotation.x = swingAngle;
-      this.leftArm.rotation.x = -swingAngle;
       this.rightLeg.rotation.x = -swingAngle;
       this.leftLeg.rotation.x = swingAngle;
     } else {
-      // Return smoothly to idle pose
-      this.rightArm.rotation.x += (0 - this.rightArm.rotation.x) * 10 * dt;
-      this.leftArm.rotation.x += (0 - this.leftArm.rotation.x) * 10 * dt;
       this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * 10 * dt;
       this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * 10 * dt;
     }
@@ -495,13 +555,13 @@ export class Player {
   }
 
   // --- WEAPONS MANAGEMENT & ANIMATIONS ---
-  public updateHeldWeapon(dt: number, activeBlock: BlockType): void {
-    const expectedWeapon = this.isWeapon(activeBlock) ? activeBlock : null;
-    
-    if (this.currentWeaponType !== expectedWeapon) {
-      this.currentWeaponType = expectedWeapon;
+  public updateHeldWeapon(_dt: number, activeBlock: BlockType): void {
+    // 1. Right Hand (Primary) Block/Weapon Mesh Management
+    const expectedRight = (activeBlock !== BlockType.AIR) ? activeBlock : null;
+    if (this.currentWeaponType !== expectedRight) {
+      this.currentWeaponType = expectedRight;
       
-      // Clean up previous weapon meshes
+      // Clean up previous right held mesh
       if (this.heldWeaponGroup) {
         if (this.heldWeaponGroup.parent) {
           this.heldWeaponGroup.parent.remove(this.heldWeaponGroup);
@@ -509,96 +569,176 @@ export class Player {
         this.heldWeaponGroup = null;
       }
       
-      if (expectedWeapon !== null) {
-        this.heldWeaponGroup = this.buildWeapon3DModel(expectedWeapon);
-        
-        // Attach based on camera perspective
-        if (this.cameraMode === 0) {
-          // First person: attach to camera
-          this.camera.add(this.heldWeaponGroup);
-          this.heldWeaponGroup.position.set(0.22, -0.25, -0.38);
-          this.heldWeaponGroup.rotation.set(0.1, -0.35, 0);
-        } else {
-          // Third person: attach to right arm
-          this.rightArm.add(this.heldWeaponGroup);
-          this.heldWeaponGroup.position.set(0, -0.45, 0.05);
-          this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
-        }
+      if (expectedRight !== null) {
+        this.heldWeaponGroup = this.buildItem3DModel(expectedRight);
+        const correctParent = (this.cameraMode === 0) ? this.fpRightHand : this.rightArm;
+        correctParent.add(this.heldWeaponGroup);
+        this.heldWeaponGroup.position.set(0, -0.31, 0.05);
+        this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
     }
 
-    // Sync hand attachments when changing F5 perspective modes
+    // 2. Left Hand (Secondary) Block/Weapon Mesh Management
+    const expectedLeft = (this.leftHandBlock !== BlockType.AIR) ? this.leftHandBlock : null;
+    if (this.currentLeftWeaponType !== expectedLeft) {
+      this.currentLeftWeaponType = expectedLeft;
+      
+      // Clean up previous left held mesh
+      if (this.heldLeftWeaponGroup) {
+        if (this.heldLeftWeaponGroup.parent) {
+          this.heldLeftWeaponGroup.parent.remove(this.heldLeftWeaponGroup);
+        }
+        this.heldLeftWeaponGroup = null;
+      }
+      
+      if (expectedLeft !== null) {
+        this.heldLeftWeaponGroup = this.buildItem3DModel(expectedLeft);
+        const correctParent = (this.cameraMode === 0) ? this.fpLeftHand : this.leftArm;
+        correctParent.add(this.heldLeftWeaponGroup);
+        this.heldLeftWeaponGroup.position.set(0, -0.31, 0.05);
+        this.heldLeftWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
+      }
+    }
+
+    // Sync hand attachments when changing perspective modes
     if (this.heldWeaponGroup) {
-      const correctParent = (this.cameraMode === 0) ? this.camera : this.rightArm;
+      const correctParent = (this.cameraMode === 0) ? this.fpRightHand : this.rightArm;
       if (this.heldWeaponGroup.parent !== correctParent) {
         if (this.heldWeaponGroup.parent) {
           this.heldWeaponGroup.parent.remove(this.heldWeaponGroup);
         }
         correctParent.add(this.heldWeaponGroup);
-        
-        if (this.cameraMode === 0) {
-          this.heldWeaponGroup.position.set(0.22, -0.25, -0.38);
-          this.heldWeaponGroup.rotation.set(0.1, -0.35, 0);
-        } else {
-          this.heldWeaponGroup.position.set(0, -0.45, 0.05);
-          this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
-        }
-      }
-    }
-
-    // Animate weapon swing or firing recoil
-    if (this.isWeaponSwing) {
-      this.weaponSwingTimer += dt * 7.5; // swing speed
-      if (this.weaponSwingTimer >= 1.0) {
-        this.weaponSwingTimer = 0;
-        this.isWeaponSwing = false;
-      }
-    }
-
-    // Apply animation transformations to the held weapon group
-    if (this.heldWeaponGroup) {
-      if (this.cameraMode === 0) {
-        // --- First Person ---
-        this.heldWeaponGroup.position.set(0.22, -0.25, -0.38);
-        this.heldWeaponGroup.rotation.set(0.1, -0.35, 0);
-
-        if (this.isWeaponSwing) {
-          const t = this.weaponSwingTimer;
-          if (activeBlock === BlockType.SWORD || activeBlock === BlockType.GDHA) {
-            // Melee swing: swing arc
-            const swingAngle = Math.sin(t * Math.PI);
-            this.heldWeaponGroup.rotation.x += swingAngle * -0.95;
-            this.heldWeaponGroup.rotation.y += swingAngle * 0.45;
-            this.heldWeaponGroup.position.z += swingAngle * 0.12;
-          } else {
-            // Gun recoil: kick back
-            const recoil = Math.sin(t * Math.PI);
-            this.heldWeaponGroup.position.z += recoil * 0.12;
-            this.heldWeaponGroup.rotation.x += recoil * -0.22;
-          }
-        }
-      } else {
-        // --- Third Person ---
-        this.heldWeaponGroup.position.set(0, -0.45, 0.05);
+        this.heldWeaponGroup.position.set(0, -0.31, 0.05);
         this.heldWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
-        
-        if (this.isWeaponSwing) {
-          const t = this.weaponSwingTimer;
-          if (activeBlock === BlockType.SWORD || activeBlock === BlockType.GDHA) {
-            const swingAngle = Math.sin(t * Math.PI);
-            this.heldWeaponGroup.rotation.x += swingAngle * -0.8;
-          } else {
-            const recoil = Math.sin(t * Math.PI);
-            this.heldWeaponGroup.position.z += recoil * -0.1;
-          }
+      }
+    }
+
+    if (this.heldLeftWeaponGroup) {
+      const correctParent = (this.cameraMode === 0) ? this.fpLeftHand : this.leftArm;
+      if (this.heldLeftWeaponGroup.parent !== correctParent) {
+        if (this.heldLeftWeaponGroup.parent) {
+          this.heldLeftWeaponGroup.parent.remove(this.heldLeftWeaponGroup);
         }
+        correctParent.add(this.heldLeftWeaponGroup);
+        this.heldLeftWeaponGroup.position.set(0, -0.31, 0.05);
+        this.heldLeftWeaponGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
     }
   }
 
   public triggerWeaponAttack(): void {
-    this.isWeaponSwing = true;
-    this.weaponSwingTimer = 0;
+    // Trigger right FP hand swing
+    this.triggerFpRightSwing();
+  }
+
+  /** Trigger right-hand (primary / left-click) swing animation */
+  public triggerFpRightSwing(): void {
+    this.isFpRightSwing = true;
+    this.fpRightSwingTimer = 0;
+  }
+
+  /** Trigger left-hand (secondary / right-click) swing animation */
+  public triggerFpLeftSwing(): void {
+    this.isFpLeftSwing = true;
+    this.fpLeftSwingTimer = 0;
+  }
+
+  /** Update first-person hand idle bob + swing animation */
+  private updateFPHands(dt: number): void {
+    const inFirstPerson = this.cameraMode === 0;
+    this.fpRightHand.visible = inFirstPerson;
+    this.fpLeftHand.visible  = inFirstPerson;
+    if (!inFirstPerson) return;
+
+    // Idle gentle bob
+    const t = performance.now() * 0.002;
+    const bob = Math.sin(t) * 0.005;
+
+    // --- Right hand ---
+    const baseRX = 0.28;
+    const baseRY = -0.32;
+    const baseRZ = -0.45;
+
+    if (this.isFpRightSwing) {
+      this.fpRightSwingTimer += dt * 8;
+      if (this.fpRightSwingTimer >= 1.0) {
+        this.isFpRightSwing = false;
+        this.fpRightSwingTimer = 0;
+      }
+      const sw = Math.sin(this.fpRightSwingTimer * Math.PI);
+      this.fpRightHand.position.set(baseRX - sw * 0.12, baseRY + bob + sw * 0.08, baseRZ - sw * 0.2);
+      this.fpRightHand.rotation.set(sw * -0.8, sw * -0.4, sw * 0.2);
+    } else {
+      this.fpRightHand.position.set(baseRX, baseRY + bob, baseRZ);
+      this.fpRightHand.rotation.set(0, 0, 0);
+    }
+
+    // --- Left hand ---
+    const baseLX = -0.28;
+    const baseLY = -0.32;
+    const baseLZ = -0.45;
+
+    if (this.isFpLeftSwing) {
+      this.fpLeftSwingTimer += dt * 8;
+      if (this.fpLeftSwingTimer >= 1.0) {
+        this.isFpLeftSwing = false;
+        this.fpLeftSwingTimer = 0;
+      }
+      const sw = Math.sin(this.fpLeftSwingTimer * Math.PI);
+      this.fpLeftHand.position.set(baseLX + sw * 0.12, baseLY + bob + sw * 0.08, baseLZ - sw * 0.2);
+      this.fpLeftHand.rotation.set(sw * -0.8, sw * 0.4, sw * -0.2);
+    } else {
+      this.fpLeftHand.position.set(baseLX, baseLY + bob, baseLZ);
+      this.fpLeftHand.rotation.set(0, 0, 0);
+    }
+  }
+
+  private heldLeftWeaponGroup: THREE.Group | null = null;
+  private currentLeftWeaponType: BlockType | null = null;
+
+  public buildItem3DModel(type: BlockType): THREE.Group {
+    if (this.isWeapon(type)) {
+      return this.buildWeapon3DModel(type);
+    }
+
+    const group = new THREE.Group();
+    let color = 0x888888;
+    let transparent = false;
+    let opacity = 1.0;
+
+    switch (type) {
+      case BlockType.GRASS: color = 0x5c8e32; break;
+      case BlockType.DIRT: color = 0x865d36; break;
+      case BlockType.STONE: color = 0x808080; break;
+      case BlockType.SAND: color = 0xe3c598; break;
+      case BlockType.WOOD: color = 0x9c7a59; break;
+      case BlockType.LEAVES: color = 0x2e5a1c; break;
+      case BlockType.GLASS: 
+        color = 0xe0f2fe; 
+        transparent = true; 
+        opacity = 0.5; 
+        break;
+      case BlockType.DIAMOND: color = 0x38bdf8; break;
+      case BlockType.BRICK: color = 0xb91c1c; break;
+      case BlockType.WATER: 
+        color = 0x3b82f6; 
+        transparent = true; 
+        opacity = 0.7; 
+        break;
+      case BlockType.CANDLE: color = 0xfef08a; break;
+      case BlockType.STICKY_BOMB: color = 0xa855f7; break;
+      case BlockType.ATOM_BOMB: color = 0xeab308; break;
+      case BlockType.HYDROGEN_BOMB: color = 0x06b6d4; break;
+      case BlockType.GRENADE: color = 0x166534; break;
+      case BlockType.TIME_BOMB: color = 0xef4444; break;
+      case BlockType.MASTER_WEAPON: color = 0xd946ef; break;
+    }
+
+    const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+    const mat = new THREE.MeshLambertMaterial({ color, transparent, opacity });
+    const mesh = new THREE.Mesh(geo, mat);
+    group.add(mesh);
+    return group;
   }
 
   private isWeapon(type: BlockType): boolean {
@@ -609,7 +749,8 @@ export class Player {
            type === BlockType.GUN ||
            type === BlockType.RPG ||
            type === BlockType.AK47 ||
-           type === BlockType.TORCH;
+           type === BlockType.TORCH ||
+           type === BlockType.AXE;
   }
 
   private buildWeapon3DModel(type: BlockType): THREE.Group {
@@ -796,6 +937,22 @@ export class Player {
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshLambertMaterial({ color: 0xd946ef }));
       head.position.y = 0.22;
       group.add(head);
+    }
+    else if (type === BlockType.AXE) {
+      // Wooden shaft
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const metalMat = new THREE.MeshLambertMaterial({ color: 0x6b7280 });
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.30, 0.02), woodMat);
+      shaft.position.y = -0.05;
+      group.add(shaft);
+      // Axe head (wide blade)
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.015), metalMat);
+      blade.position.set(0.04, 0.14, 0);
+      group.add(blade);
+      // Blade edge bevel
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.12, 0.025), metalMat);
+      edge.position.set(0.10, 0.14, 0);
+      group.add(edge);
     }
 
     return group;

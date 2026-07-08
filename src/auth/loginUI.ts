@@ -132,9 +132,28 @@ export class LoginUI {
           cursor: pointer;
           transition: all 0.2s ease;
           letter-spacing: 0.01em;
+          margin-bottom: 10px;
         " onmouseover="this.style.background='rgba(255,255,255,0.1)';this.style.color='#fff'"
            onmouseout="this.style.background='rgba(255,255,255,0.06)';this.style.color='rgba(255,255,255,0.65)'">
-          ▶ Play as Guest (Local Save)
+          ▶ Play as Guest (Load Save)
+        </button>
+
+        <!-- New Game (clears save) -->
+        <button id="new-game-btn" style="
+          width: 100%;
+          padding: 11px 20px;
+          background: rgba(239, 68, 68, 0.12);
+          color: rgba(255,180,180,0.8);
+          border: 1px solid rgba(239, 68, 68, 0.35);
+          border-radius: 12px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          letter-spacing: 0.01em;
+        " onmouseover="this.style.background='rgba(239,68,68,0.22)';this.style.color='#fca5a5'"
+           onmouseout="this.style.background='rgba(239,68,68,0.12)';this.style.color='rgba(255,180,180,0.8)'">
+          🆕 New Game (Start Fresh)
         </button>
 
         <p style="margin-top: 20px; font-size: 11px; color: rgba(255,255,255,0.28); line-height: 1.5;">

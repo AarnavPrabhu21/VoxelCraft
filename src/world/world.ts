@@ -101,6 +101,26 @@ export class World {
     }
   }
 
+  public loadChunksAroundSync(x: number, z: number, radiusCh: number = 2): void {
+    const centerCX = Math.floor(x / CHUNK_SIZE);
+    const centerCZ = Math.floor(z / CHUNK_SIZE);
+    for (let dx = -radiusCh; dx <= radiusCh; dx++) {
+      for (let dz = -radiusCh; dz <= radiusCh; dz++) {
+        const cx = centerCX + dx;
+        const cz = centerCZ + dz;
+        const key = this.getChunkKey(cx, cz);
+        if (!this.chunks.has(key)) {
+          const chunk = new Chunk(cx, cz, this);
+          chunk.generate(this.noise);
+          chunk.decorate();
+          this.chunks.set(key, chunk);
+          this.rebuildChunkMeshes(chunk);
+          chunk.isDirty = false;
+        }
+      }
+    }
+  }
+
   // Pre-build a brick-wood house, a red sports car, and a sandbox water pond at spawn
   private buildSpawnStructures(): void {
     // Determine the ground level dynamically at center (0, 0)
@@ -621,6 +641,12 @@ export class World {
   // Convert global coordinates to chunk key "cx,cz"
   private getChunkKey(cx: number, cz: number): string {
     return `${cx},${cz}`;
+  }
+
+  public isChunkLoaded(x: number, z: number): boolean {
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    return this.chunks.has(this.getChunkKey(cx, cz));
   }
 
   public getBlock(x: number, y: number, z: number): BlockType {

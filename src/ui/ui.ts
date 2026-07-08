@@ -23,8 +23,8 @@ export class UI {
     BlockType.DIRT,
     BlockType.STONE,
     BlockType.WOOD,
-    BlockType.LEAVES,
-    BlockType.GLASS,
+    BlockType.SWORD,
+    BlockType.AXE,
     BlockType.DIAMOND,
     BlockType.BRICK,
     BlockType.WATER
@@ -339,8 +339,8 @@ export class UI {
       cell.appendChild(icon);
       cell.appendChild(label);
 
+      // Left-click = assign to RIGHT hand (active hotbar slot)
       cell.addEventListener('click', () => {
-        // Swap block into active hotbar slot!
         audio.playClickSound();
         this.hotbarSlots[this.activeSlotIndex] = blockId;
         this.renderHotbar();
@@ -348,13 +348,69 @@ export class UI {
         this.toggleInventory();
       });
 
+      // Right-click = assign to LEFT hand
+      cell.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playClickSound();
+        this.leftHandBlock = blockId;
+        this.updateHandLabels();
+        this.toggleInventory();
+      });
+
       grid.appendChild(cell);
     });
+
+    // Show hand-assignment legend
+    this.ensureHandLegend();
   }
 
-  // Get current active block type selected in hotbar
+  private ensureHandLegend(): void {
+    const existingLegend = document.getElementById('hand-assignment-legend');
+    if (existingLegend) return;
+
+    const legend = document.createElement('div');
+    legend.id = 'hand-assignment-legend';
+    legend.style.cssText = `
+      margin-top: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.55);
+      text-align: center;
+      line-height: 1.6;
+    `;
+    legend.innerHTML = `
+      <strong style="color:rgba(255,255,255,0.8);">Hand Assignment:</strong><br>
+      🖱️ <b>Left Click</b> = equip in <span style="color:#86efac">Right Hand</span> &nbsp;|&nbsp;
+      🖱️ <b>Right Click</b> = equip in <span style="color:#93c5fd">Left Hand</span>
+    `;
+    const grid = document.getElementById('inventory-grid');
+    if (grid && grid.parentElement) {
+      grid.parentElement.appendChild(legend);
+    }
+  }
+
+  private updateHandLabels(): void {
+    const rLabel = document.getElementById('fp-right-hand-label');
+    const lLabel = document.getElementById('fp-left-hand-label');
+    if (rLabel) rLabel.textContent = BLOCKS[this.getActiveBlock()]?.name || 'Empty';
+    if (lLabel) lLabel.textContent = BLOCKS[this.leftHandBlock]?.name || 'Empty';
+  }
+
+  // ── Left-hand (secondary) block slot ──────────────────────
+  public leftHandBlock: BlockType = BlockType.AIR;
+
+  // Get current active block type selected in hotbar (RIGHT hand / primary)
   public getActiveBlock(): BlockType {
     return this.hotbarSlots[this.activeSlotIndex];
+  }
+
+  // Get left-hand block (secondary)
+  public getLeftHandBlock(): BlockType {
+    return this.leftHandBlock;
   }
 
   public getActiveSlotIndex(): number {

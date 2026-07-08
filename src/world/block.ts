@@ -28,7 +28,8 @@ export const BlockType = {
   HYDROGEN_BOMB: 24,
   GRENADE: 25,
   TIME_BOMB: 26,
-  MASTER_WEAPON: 27
+  MASTER_WEAPON: 27,
+  AXE: 28
 } as const;
 
 export type BlockType = typeof BlockType[keyof typeof BlockType];
@@ -245,6 +246,13 @@ export const BLOCKS: Record<BlockType, BlockConfig> = {
     solid: false,
     transparent: true,
     textures: { top: 10, bottom: 10, left: 10, right: 10, front: 10, back: 10 }
+  },
+  [BlockType.AXE]: {
+    id: BlockType.AXE,
+    name: 'Axe',
+    solid: false,
+    transparent: true,
+    textures: { top: 5, bottom: 5, left: 5, right: 5, front: 5, back: 5 }
   }
 };
 

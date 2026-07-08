@@ -441,8 +441,19 @@ let battleArenaInstance: BattleArena | null = null;
 document.getElementById('btn-battle-mode')?.addEventListener('click', () => {
   const btn = document.getElementById('btn-battle-mode');
 
-  // If a battle is already running, do nothing
-  if (battleArenaInstance && battleArenaInstance.isActive()) return;
+  // If battle is in countdown phase, don't re-enter — but if it's 'over' or not started, allow restart
+  if (battleArenaInstance && battleArenaInstance.isActive()) {
+    // Force-stop current battle so it can be restarted
+    battleArenaInstance.destroy();
+    battleArenaInstance = null;
+    (window as any).battleModeActive = false;
+    if (btn) {
+      btn.textContent = '⚔️ Battle Mode: OFF';
+      btn.style.background = 'rgba(185, 28, 28, 0.85)';
+      btn.style.boxShadow  = 'none';
+    }
+    return; // User must click again to re-enter
+  }
 
   // Mark active
   (window as any).battleModeActive = true;
@@ -538,6 +549,7 @@ function showTpBanner(name: string) {
 }
 
 document.getElementById('tp-btn-spawn')?.addEventListener('click', () => {
+  world.loadChunksAroundSync(0, 0, 2);
   const sy = findSurfaceY(0, 0, 42);
   player.teleport(0, sy + 2, 0);
   player.flyMode = false;
@@ -545,6 +557,7 @@ document.getElementById('tp-btn-spawn')?.addEventListener('click', () => {
   showTpBanner("🏡 SPAWN / HOME");
 });
 document.getElementById('tp-btn-village')?.addEventListener('click', () => {
+  world.loadChunksAroundSync(150, 150, 2);
   const sy = findSurfaceY(150, 150, 37);
   player.teleport(150, sy + 2, 150);
   player.flyMode = false;
@@ -552,6 +565,7 @@ document.getElementById('tp-btn-village')?.addEventListener('click', () => {
   showTpBanner("🌾 INDIAN VILLAGE");
 });
 document.getElementById('tp-btn-city')?.addEventListener('click', () => {
+  world.loadChunksAroundSync(-150, -150, 2);
   const sy = findSurfaceY(-150, -150, 37);
   player.teleport(-150, sy + 2, -150);
   player.flyMode = false;
@@ -559,6 +573,7 @@ document.getElementById('tp-btn-city')?.addEventListener('click', () => {
   showTpBanner("🏢 MODERN CITY");
 });
 document.getElementById('tp-btn-zombies')?.addEventListener('click', () => {
+  world.loadChunksAroundSync(-55, 55, 2);
   const sy = findSurfaceY(-55, 55, 37);
   player.teleport(-55, sy + 2, 55);
   player.flyMode = false;
@@ -792,7 +807,8 @@ function isWeapon(type: BlockType): boolean {
          type === BlockType.HYDROGEN_BOMB ||
          type === BlockType.GRENADE ||
          type === BlockType.TIME_BOMB ||
-         type === BlockType.MASTER_WEAPON;
+         type === BlockType.MASTER_WEAPON ||
+         type === BlockType.AXE;
 }
 
 function meleeHitCheck(reach: number, damage: number, shake: number, isHeavyKnockback: boolean) {
@@ -965,6 +981,25 @@ function fireWeapon(activeBlock: BlockType) {
     shakeIntensity = 0.15;
     spawnProjectile(BlockType.MASTER_WEAPON, 35, 0);
   }
+  else if (activeBlock === BlockType.AXE) {
+    weaponCooldown = 0.18; // fast swing
+    audio.playSwordSwooshSound();
+    meleeHitCheck(3.5, 7, 0.06, false);
+    // AXE also breaks the targeted block faster (double speed)
+    const lookDir2 = new THREE.Vector3();
+    camera.getWorldDirection(lookDir2);
+    const axeRay = world.raycast(camera.position, lookDir2, 5.0);
+    if (axeRay && axeRay.hit) {
+      const prevBT = world.getBlock(axeRay.point.x, axeRay.point.y, axeRay.point.z);
+      if (prevBT !== BlockType.AIR) {
+        world.setBlock(axeRay.point.x, axeRay.point.y, axeRay.point.z, BlockType.AIR);
+        spawnBreakParticles(axeRay.point.x, axeRay.point.y, axeRay.point.z, prevBT);
+        audio.playBreakSound();
+        shakeIntensity = 0.12;
+        if (prevBT === BlockType.DIAMOND) incrementDiamondQuest();
+      }
+    }
+  }
 }
 
 function triggerExplosionOfType(type: BlockType, pos: THREE.Vector3) {
@@ -1102,7 +1137,15 @@ function triggerExplosionOfType(type: BlockType, pos: THREE.Vector3) {
 window.addEventListener('mousedown', (e) => {
   if (!player.isLocked || player.isDead) return;
 
-  if (e.button === 0) isMouseDown = true;
+  if (e.button === 0) {
+    isMouseDown = true;
+    // Trigger right FP hand swing on any left click
+    player.triggerFpRightSwing();
+  }
+  if (e.button === 2) {
+    // Trigger left FP hand swing on right click (place)
+    player.triggerFpLeftSwing();
+  }
 
   const activeBlock = ui.getActiveBlock();
   if (isWeapon(activeBlock)) {
@@ -1861,7 +1904,9 @@ function updateProjectiles(dt: number) {
 }
 
 // 10. Main Animation Frame Loop
+let isAnimating = false;
 function animate() {
+  isAnimating = true;
   requestAnimationFrame(animate);
 
   const dt = clock.getDelta();
@@ -1947,7 +1992,7 @@ function animate() {
     }
 
     // Update Player physics & avatar
-    player.update(dt, ui.getActiveBlock());
+    player.update(dt, ui.getActiveBlock(), ui.getLeftHandBlock());
 
     // Update Explore Quest (Distance to Village center: 55, Y, 0)
     if (!player.isDead && !questExploreCompleted) {
@@ -1971,6 +2016,8 @@ function animate() {
     
     // Update Zombies AI and physics
     zombies.forEach(z => {
+      if (!world.isChunkLoaded(z.position.x, z.position.z)) return; // Skip update if chunk is not loaded
+
       if (z.isDead) {
         // Quest Kill Check
         if (!(z as any).questWasDead) {
@@ -2026,17 +2073,27 @@ function animate() {
 
     // Update Villagers wandering physics
     villagers.forEach(v => {
-      v.update(dt, world, player.position, zombies);
+      if (world.isChunkLoaded(v.position.x, v.position.z)) {
+        v.update(dt, world, player.position, zombies);
+      }
     });
 
     // Update Indian Village NPCs (farmers, children, buffaloes)
-    farmers.forEach(f => f.update(dt));
-    children.forEach(c => c.update(dt, world));
-    ambientBuffaloes.forEach(b => b.update(dt, world));
+    farmers.forEach(f => {
+      if (world.isChunkLoaded(f.position.x, f.position.z)) f.update(dt);
+    });
+    children.forEach(c => {
+      if (world.isChunkLoaded(c.position.x, c.position.z)) c.update(dt, world);
+    });
+    ambientBuffaloes.forEach(b => {
+      if (world.isChunkLoaded(b.position.x, b.position.z)) b.update(dt, world);
+    });
 
     // Update Pets physics, follow modes, and zombie combat
     pets.forEach(p => {
-      p.update(dt, player.position, zombies, world);
+      if (world.isChunkLoaded(p.position.x, p.position.z)) {
+        p.update(dt, player.position, zombies, world);
+      }
     });
 
     // Update Flying Villains AI, bobbing, dive states, and fire-breath
@@ -2433,7 +2490,9 @@ function startGame(user: User | null): void {
   }
 
   // Start the game loop
-  animate();
+  if (!isAnimating) {
+    animate();
+  }
   document.body.requestPointerLock();
 }
 
@@ -2455,6 +2514,15 @@ document.getElementById('google-login-btn')?.addEventListener('click', async () 
 // Listen for guest button
 document.getElementById('skip-login-btn')?.addEventListener('click', () => {
   startGame(null);
+});
+
+// Listen for New Game button — clear saves and start fresh
+document.getElementById('new-game-btn')?.addEventListener('click', () => {
+  // Clear local save
+  localStorage.removeItem('voxelcraft_local_save');
+  loginUI.showToast('🆕 Starting new game...', 'info', 1500);
+  // Start as guest with no save
+  setTimeout(() => startGame(null), 600);
 });
 
 // Restore session if user was already signed in (page refresh)
