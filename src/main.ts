@@ -1133,23 +1133,22 @@ function triggerExplosionOfType(type: BlockType, pos: THREE.Vector3) {
   }
 }
 
-// 7. Mouse Clicking: Mine / Build / Fight
-window.addEventListener('mousedown', (e) => {
+// 7. Mouse/Touch Clicking: Mine / Build / Fight
+function triggerGameAction(button: number): void {
   if (!player.isLocked || player.isDead) return;
 
-  if (e.button === 0) {
-    isMouseDown = true;
+  if (button === 0) {
     // Trigger right FP hand swing on any left click
     player.triggerFpRightSwing();
   }
-  if (e.button === 2) {
+  if (button === 2) {
     // Trigger left FP hand swing on right click (place)
     player.triggerFpLeftSwing();
   }
 
   const activeBlock = ui.getActiveBlock();
   if (isWeapon(activeBlock)) {
-    if (e.button === 0) {
+    if (button === 0) {
       fireWeapon(activeBlock);
       return; // Block default mining triggers for weapons
     }
@@ -1162,7 +1161,7 @@ window.addEventListener('mousedown', (e) => {
   const lookDir = new THREE.Vector3();
   camera.getWorldDirection(lookDir);
 
-  if (e.button === 0) {
+  if (button === 0) {
     // Left Click Combat: Generous and accurate look-ray hit validation
     for (const z of zombies) {
       if (z.isDead) continue;
@@ -1218,7 +1217,7 @@ window.addEventListener('mousedown', (e) => {
     const hy = rayResult.point.y;
     const hz = rayResult.point.z;
 
-    if (e.button === 0) {
+    if (button === 0) {
       // Break block
       const prevBlockType = world.getBlock(hx, hy, hz);
       if (prevBlockType !== BlockType.AIR) {
@@ -1231,7 +1230,7 @@ window.addEventListener('mousedown', (e) => {
           incrementDiamondQuest();
         }
       }
-    } else if (e.button === 2) {
+    } else if (button === 2) {
       // Place block
       const nx = rayResult.normal.x;
       const ny = rayResult.normal.y;
@@ -1270,6 +1269,11 @@ window.addEventListener('mousedown', (e) => {
       }
     }
   }
+}
+
+window.addEventListener('mousedown', (e) => {
+  if (e.button === 0) isMouseDown = true;
+  triggerGameAction(e.button);
 });
 
 window.addEventListener('mouseup', (e) => {
@@ -1440,6 +1444,8 @@ respawnBtn.addEventListener('click', () => {
 
 // Watch pointer lock states
 document.addEventListener('pointerlockchange', () => {
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (isTouch) return;
   const isLocked = document.pointerLockElement !== null;
   ui.setLockStatus(isLocked, player.isDead);
   player.isLocked = isLocked;
@@ -2496,7 +2502,14 @@ function startGame(user: User | null): void {
   if (!isAnimating) {
     animate();
   }
-  document.body.requestPointerLock();
+
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (isTouch) {
+    player.isLocked = true;
+    setupMobileUI();
+  } else {
+    document.body.requestPointerLock();
+  }
 }
 
 // Listen for Google login requests
@@ -2730,8 +2743,10 @@ document.getElementById('new-game-btn')?.addEventListener('click', () => {
 document.getElementById('pause-new-game-btn')?.addEventListener('click', () => {
   if (confirm("Are you sure you want to start a new game? This will clear all progress!")) {
     startFreshNewGame();
-    // Hide pause menu and lock pointer
-    document.body.requestPointerLock();
+    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (!isTouch) {
+      document.body.requestPointerLock();
+    }
   }
 });
 
@@ -2747,4 +2762,210 @@ if (IS_CONFIGURED && auth) {
 
 // Show login overlay at startup
 loginUI.showOverlay(IS_CONFIGURED);
+
+function setupMobileUI(): void {
+  // Prevent duplicate setups
+  if (document.getElementById('mobile-joystick-container')) return;
+
+  // Add styles for mobile touch controls
+  const style = document.createElement('style');
+  style.textContent = `
+    .mobile-btn {
+      width: 60px;
+      height: 60px;
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      color: #fff;
+      font-size: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      user-select: none;
+      touch-action: none;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.35);
+    }
+    .mobile-btn:active {
+      background: rgba(255, 255, 255, 0.35);
+      transform: scale(0.92);
+    }
+    #mobile-joystick-container {
+      position: fixed;
+      bottom: 40px;
+      left: 40px;
+      width: 120px;
+      height: 120px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      z-index: 9000;
+      pointer-events: auto;
+      touch-action: none;
+      user-select: none;
+    }
+    #mobile-joystick-knob {
+      position: absolute;
+      top: 38px;
+      left: 38px;
+      width: 44px;
+      height: 44px;
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 50%;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+    #mobile-actions-container {
+      position: fixed;
+      bottom: 40px;
+      right: 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      align-items: flex-end;
+      z-index: 9000;
+    }
+    #mobile-look-area {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      pointer-events: auto;
+      touch-action: none;
+    }
+  `;
+  document.head.appendChild(style);
+
+  // 1. Fullscreen Touch Look Overlay (excluding left/right HUD controls areas)
+  const lookArea = document.createElement('div');
+  lookArea.id = 'mobile-look-area';
+  document.body.appendChild(lookArea);
+
+  // 2. Action buttons
+  const actions = document.createElement('div');
+  actions.id = 'mobile-actions-container';
+  actions.innerHTML = `
+    <button class="mobile-btn" id="mbtn-jump">🚀</button>
+    <div style="display: flex; gap: 14px;">
+      <button class="mobile-btn" id="mbtn-place" style="background: rgba(16, 185, 129, 0.25); border-color: rgba(16, 185, 129, 0.5);">🧱</button>
+      <button class="mobile-btn" id="mbtn-mine" style="background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5);">⚒️</button>
+    </div>
+  `;
+  document.body.appendChild(actions);
+
+  // 3. Movement Joystick
+  const joystick = document.createElement('div');
+  joystick.id = 'mobile-joystick-container';
+  joystick.innerHTML = `<div id="mobile-joystick-knob"></div>`;
+  document.body.appendChild(joystick);
+
+  // ── Implement Joystick Touch Dragging ────────────────────────
+  const knob = document.getElementById('mobile-joystick-knob')!;
+  let joystickActive = false;
+  let startX = 0, startY = 0;
+
+  joystick.addEventListener('touchstart', () => {
+    joystickActive = true;
+    const rect = joystick.getBoundingClientRect();
+    startX = rect.left + rect.width / 2;
+    startY = rect.top + rect.height / 2;
+  });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!joystickActive) return;
+    const touch = Array.from(e.touches).find(t => t.clientX < window.innerWidth / 2);
+    if (!touch) return;
+
+    let dx = touch.clientX - startX;
+    let dy = touch.clientY - startY;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const maxRadius = 40;
+
+    if (distance > maxRadius) {
+      dx = (dx / distance) * maxRadius;
+      dy = (dy / distance) * maxRadius;
+    }
+
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+    // Map vector to W, S, A, D keys
+    const pKeys = (player as any).keys;
+    pKeys['KeyW'] = dy < -12;
+    pKeys['KeyS'] = dy > 12;
+    pKeys['KeyD'] = dx > 12;
+    pKeys['KeyA'] = dx < -12;
+  });
+
+  const resetJoystick = () => {
+    joystickActive = false;
+    knob.style.transform = 'translate(0px, 0px)';
+    const pKeys = (player as any).keys;
+    pKeys['KeyW'] = false;
+    pKeys['KeyS'] = false;
+    pKeys['KeyD'] = false;
+    pKeys['KeyA'] = false;
+  };
+  joystick.addEventListener('touchend', resetJoystick);
+  joystick.addEventListener('touchcancel', resetJoystick);
+
+  // ── Implement Drag-to-Look (Right Side of Screen) ────────────
+  let lastTouchX = 0, lastTouchY = 0;
+  let lookActive = false;
+
+  lookArea.addEventListener('touchstart', (e) => {
+    const touch = e.touches[0];
+    if (touch.clientX > window.innerWidth / 2) {
+      lookActive = true;
+      lastTouchX = touch.clientX;
+      lastTouchY = touch.clientY;
+    }
+  });
+
+  lookArea.addEventListener('touchmove', (e) => {
+    if (!lookActive) return;
+    const touch = Array.from(e.touches).find(t => t.clientX > window.innerWidth / 2);
+    if (!touch) return;
+
+    const dx = touch.clientX - lastTouchX;
+    const dy = touch.clientY - lastTouchY;
+
+    // Apply look rotation values
+    camera.rotation.y -= dx * 0.006;
+    camera.rotation.x -= dy * 0.006;
+    camera.rotation.x = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, camera.rotation.x));
+    
+    player.mesh.rotation.y = camera.rotation.y;
+    if ((player as any).head) {
+      (player as any).head.rotation.x = camera.rotation.x;
+    }
+
+    lastTouchX = touch.clientX;
+    lastTouchY = touch.clientY;
+  });
+
+  lookArea.addEventListener('touchend', () => { lookActive = false; });
+
+  // ── Wire Buttons (Mine, Place, Jump) ────────────────────────
+  const mineBtn = document.getElementById('mbtn-mine')!;
+  mineBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    isMouseDown = true;
+    triggerGameAction(0); // primary
+  });
+  mineBtn.addEventListener('touchend', () => { isMouseDown = false; });
+
+  document.getElementById('mbtn-place')?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    triggerGameAction(2); // secondary
+  });
+
+  const jumpBtn = document.getElementById('mbtn-jump')!;
+  jumpBtn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    (player as any).keys['Space'] = true;
+  });
+  jumpBtn.addEventListener('touchend', () => {
+    (player as any).keys['Space'] = false;
+  });
+}
 
