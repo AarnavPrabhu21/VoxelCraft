@@ -2469,6 +2469,9 @@ function startGame(user: User | null): void {
   currentUser = user;
   loginUI.hideOverlay();
   loginUI.showUserChip(user);
+  
+  // Instantly hide pause menu overlay and show game HUD
+  ui.setLockStatus(true);
 
   if (user) {
     // Try to auto-load cloud save on login
@@ -2516,13 +2519,220 @@ document.getElementById('skip-login-btn')?.addEventListener('click', () => {
   startGame(null);
 });
 
+function startFreshNewGame(): void {
+  // 1. Clear local save
+  localStorage.removeItem('voxelcraft_local_save');
+
+  // 2. Remove all entities from scene
+  scene.remove(player.mesh);
+  zombies.forEach(z => scene.remove(z.mesh));
+  flyingVillains.forEach(fv => scene.remove(fv.mesh));
+  villagers.forEach(v => scene.remove(v.mesh));
+  farmers.forEach(f => scene.remove(f.mesh));
+  children.forEach(c => scene.remove(c.mesh));
+  ambientBuffaloes.forEach(b => scene.remove(b.mesh));
+  pets.forEach(p => scene.remove(p.mesh));
+  if (dragon) scene.remove(dragon.mesh);
+  if (birdManager) scene.remove(birdManager.mesh);
+  airplanes.forEach(a => scene.remove(a.mesh));
+  projectiles.forEach(p => scene.remove(p.mesh));
+  enemyProjectiles.forEach(ep => scene.remove(ep.mesh));
+  activeParticles.forEach(p => scene.remove(p.mesh));
+
+  // 3. Clear arrays
+  zombies.length = 0;
+  mahaVillains.length = 0;
+  flyingVillains.length = 0;
+  villagers.length = 0;
+  farmers.length = 0;
+  children.length = 0;
+  ambientBuffaloes.length = 0;
+  pets.length = 0;
+  airplanes.length = 0;
+  projectiles.length = 0;
+  enemyProjectiles.length = 0;
+  activeParticles.length = 0;
+
+  // 4. Dispose and rebuild World with new random seed
+  world.dispose();
+  ui.settings.seed = Math.floor(Math.random() * 99999);
+  const seedInput = document.getElementById('world-seed') as HTMLInputElement;
+  if (seedInput) seedInput.value = ui.settings.seed.toString();
+  
+  world = new World(scene, ui.settings.seed);
+  (player as any).world = world;
+  scene.add(player.mesh);
+
+  // 5. Recreate entities
+  // Standard zombies
+  for (let i = 0; i < 100; i++) {
+    const z = new Zombie();
+    scene.add(z.mesh);
+    zombies.push(z);
+  }
+
+  // Maha Villains
+  for (let i = 0; i < 50; i++) {
+    const boss = new MahaVillain();
+    const rx = Math.floor(-90 + Math.random() * 70);
+    const rz = Math.floor(20 + Math.random() * 70);
+    boss.position.set(rx, 40, rz);
+    boss.mesh.position.copy(boss.position);
+    scene.add(boss.mesh);
+    zombies.push(boss);
+    mahaVillains.push(boss);
+  }
+
+  // Raja Bosses
+  for (let i = 0; i < 10; i++) {
+    const rj = new RajaBoss(scene, zombies);
+    const rx = Math.floor(-90 + Math.random() * 70);
+    const rz = Math.floor(20 + Math.random() * 70);
+    rj.position.set(rx, 40, rz);
+    rj.mesh.position.copy(rj.position);
+    scene.add(rj.mesh);
+    zombies.push(rj);
+  }
+
+  // Flying Villains
+  const fv1 = new FlyingVillain('fire-bat', -70, 45, scene);
+  const fv2 = new FlyingVillain('phantom', -40, 75, scene);
+  scene.add(fv1.mesh);
+  scene.add(fv2.mesh);
+  flyingVillains.push(fv1, fv2);
+
+  // Villagers
+  for (let i = 0; i < 200; i++) {
+    const v = new Villager();
+    scene.add(v.mesh);
+    villagers.push(v);
+  }
+
+  // Farmer NPCs
+  farmers.push(new FarmerNPC(143, 35, 123));
+  farmers.push(new FarmerNPC(143, 35, 171));
+  farmers.forEach(f => scene.add(f.mesh));
+
+  // Child NPCs
+  children.push(new ChildNPC(148, 35, 142));
+  children.push(new ChildNPC(152, 35, 158));
+  children.forEach(c => scene.add(c.mesh));
+
+  // Ambient Buffaloes
+  ambientBuffaloes.push(new AmbientBuffalo(160, 35, 160));
+  ambientBuffaloes.push(new AmbientBuffalo(130, 35, 140));
+  ambientBuffaloes.push(new AmbientBuffalo(155, 35, 135));
+  ambientBuffaloes.forEach(b => scene.add(b.mesh));
+
+  // Pets
+  petTypes.forEach((type) => {
+    for (let i = 0; i < 5; i++) {
+      const p = new Pet(type, 0, 0, false);
+      scene.add(p.mesh);
+      pets.push(p);
+    }
+  });
+
+  // Dragon & Birds
+  dragon.mesh.position.set(0, 45, 0); // Reset dragon
+  scene.add(dragon.mesh);
+  scene.add(birdManager.mesh);
+
+  // Airplanes
+  airplanes.push(new Airplane(-300, 300, 68, -130, 20.0));
+  airplanes.push(new Airplane(-200, 400, 72, -170, 16.0));
+  airplanes.forEach(a => scene.add(a.mesh));
+
+  // 6. Generate chunks synchronously
+  world.generateSpawnChunks();
+  player.spawnAtSurface(0, 0);
+  player.health = player.maxHealth;
+  player.isDead = false;
+
+  // 7. Place entities correctly on surface Y
+  // Villagers
+  villagers.forEach(v => {
+    const rx = Math.floor(122 + Math.random() * 56);
+    const rz = Math.floor(122 + Math.random() * 56);
+    const ry = findSurfaceY(rx, rz, 37);
+    v.position.set(rx, ry, rz);
+    v.mesh.position.copy(v.position);
+    v['chooseNewWanderDirection']?.();
+  });
+
+  // Pets
+  pets.forEach(p => {
+    const rx = Math.floor(118 + Math.random() * 64);
+    const rz = Math.floor(118 + Math.random() * 64);
+    const ry = findSurfaceY(rx, rz, 37);
+    p.position.set(rx, ry, rz);
+    p.mesh.position.copy(p.position);
+    p.velocity.set(0, 0, 0);
+  });
+
+  // Easy Zombies
+  zombies.forEach(z => {
+    const tier = (z as any).tier;
+    if (tier === 'maha' || tier === 'raja') return;
+    const rx = Math.floor(-98 + Math.random() * 85);
+    const rz = Math.floor(12 + Math.random() * 85);
+    const ry = findSurfaceY(rx, rz, 37);
+    z.position.set(rx, ry, rz);
+    z.mesh.position.copy(z.position);
+    (z as any).velocity?.set(0, 0, 0);
+  });
+
+  // Bosses & Minions
+  farmers.forEach(f => {
+    let sy = 63;
+    while (sy > 0 && !world.isSolid(f.position.x, sy, f.position.z)) sy--;
+    f.position.y = sy + 1.1;
+    f.mesh.position.copy(f.position);
+  });
+  children.forEach(c => {
+    let sy = 63;
+    while (sy > 0 && !world.isSolid(c.position.x, sy, c.position.z)) sy--;
+    c.position.y = sy + 1.1;
+    c.mesh.position.copy(c.position);
+  });
+  ambientBuffaloes.forEach(b => {
+    let sy = 63;
+    while (sy > 0 && !world.isSolid(b.position.x, sy, b.position.z)) sy--;
+    b.position.y = sy + 1.1;
+    b.mesh.position.copy(b.position);
+  });
+
+  // Reset Quests
+  questExploreCompleted = false;
+  questZombiesCount = 0;
+  questZombiesCompleted = false;
+  questDiamondsCount = 0;
+  questDiamondsCompleted = false;
+  questAllCompleted = false;
+  ui.updateQuestExplore(55, false);
+  ui.updateQuestZombies(0, false);
+  ui.updateQuestDiamonds(0, false);
+  
+  const victoryBanner = document.getElementById('quest-victory');
+  if (victoryBanner) victoryBanner.classList.add('hidden');
+  
+  const deathOverlay = document.getElementById('death-overlay');
+  if (deathOverlay) deathOverlay.classList.add('hidden');
+}
+
 // Listen for New Game button — clear saves and start fresh
 document.getElementById('new-game-btn')?.addEventListener('click', () => {
-  // Clear local save
-  localStorage.removeItem('voxelcraft_local_save');
-  loginUI.showToast('🆕 Starting new game...', 'info', 1500);
-  // Start as guest with no save
-  setTimeout(() => startGame(null), 600);
+  loginUI.showToast('🆕 Starting fresh game...', 'info', 1000);
+  startFreshNewGame();
+  startGame(null);
+});
+
+document.getElementById('pause-new-game-btn')?.addEventListener('click', () => {
+  if (confirm("Are you sure you want to start a new game? This will clear all progress!")) {
+    startFreshNewGame();
+    // Hide pause menu and lock pointer
+    document.body.requestPointerLock();
+  }
 });
 
 // Restore session if user was already signed in (page refresh)
