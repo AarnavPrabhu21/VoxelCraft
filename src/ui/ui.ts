@@ -126,6 +126,22 @@ export class UI {
     // 1. Play Button
     this.playBtn.addEventListener('click', () => {
       audio.playClickSound();
+      
+      // Automatically request fullscreen on mobile devices for a native gaming experience
+      const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      if (isTouch) {
+        const docEl = document.documentElement as any;
+        const requestMethod = docEl.requestFullscreen || 
+                              docEl.webkitRequestFullscreen || 
+                              docEl.mozRequestFullScreen || 
+                              docEl.msRequestFullscreen;
+        if (requestMethod) {
+          requestMethod.call(docEl).catch((err: any) => {
+            console.warn("Fullscreen request rejected:", err);
+          });
+        }
+      }
+
       if (this.onPlayCallback) {
         this.onPlayCallback();
       }

@@ -263,15 +263,31 @@ player.spawnAtSurface(0, 0);
 const tpContainer = document.createElement('div');
 tpContainer.id = 'teleport-hud';
 tpContainer.innerHTML = `
-  <button class="tp-btn" id="tp-btn-spawn">🏡 Spawn / Home</button>
-  <button class="tp-btn" id="tp-btn-village">🌾 Indian Village</button>
-  <button class="tp-btn" id="tp-btn-city">🏢 Modern City</button>
-  <button class="tp-btn" id="tp-btn-zombies">🧟 Zombie Zone</button>
-  <button class="tp-btn" id="btn-battle-mode" style="background: rgba(185, 28, 28, 0.85); border-color: rgba(239, 68, 68, 0.4); text-align: center; font-weight: bold; margin-top: 5px;">⚔️ Battle Mode: OFF</button>
-  <button class="tp-btn" id="btn-time-teleport" style="background: rgba(217, 119, 6, 0.85); border-color: rgba(245, 158, 11, 0.4); text-align: center; font-weight: bold; margin-top: 5px;">⏳ Time: Day ➔ Night</button>
-  <button class="tp-btn" id="btn-mixture-box" style="background: rgba(147, 51, 234, 0.85); border-color: rgba(168, 85, 247, 0.4); text-align: center; font-weight: bold; margin-top: 5px;">🧪 Mixture Box</button>
+  <button class="tp-btn" id="tp-toggle-btn" style="background: rgba(6, 182, 212, 0.85); border-color: var(--color-accent); font-weight: bold; text-align: center; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+    <span>📍 Teleport Menu</span> <span id="tp-arrow-indicator">▾</span>
+  </button>
+  <div id="tp-dropdown-content" style="display: none; flex-direction: column; gap: 8px; margin-top: 6px;">
+    <button class="tp-btn" id="tp-btn-spawn">🏡 Spawn / Home</button>
+    <button class="tp-btn" id="tp-btn-village">🌾 Indian Village</button>
+    <button class="tp-btn" id="tp-btn-city">🏢 Modern City</button>
+    <button class="tp-btn" id="tp-btn-zombies">🧟 Zombie Zone</button>
+    <button class="tp-btn" id="btn-battle-mode" style="background: rgba(185, 28, 28, 0.85); border-color: rgba(239, 68, 68, 0.4); text-align: center; font-weight: bold;">⚔️ Battle Mode: OFF</button>
+    <button class="tp-btn" id="btn-time-teleport" style="background: rgba(217, 119, 6, 0.85); border-color: rgba(245, 158, 11, 0.4); text-align: center; font-weight: bold;">⏳ Time: Day ➔ Night</button>
+    <button class="tp-btn" id="btn-mixture-box" style="background: rgba(147, 51, 234, 0.85); border-color: rgba(168, 85, 247, 0.4); text-align: center; font-weight: bold;">🧪 Mixture Box</button>
+  </div>
 `;
 document.body.appendChild(tpContainer);
+
+document.getElementById('tp-toggle-btn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const content = document.getElementById('tp-dropdown-content');
+  const indicator = document.getElementById('tp-arrow-indicator');
+  if (content) {
+    const isHidden = content.style.display === 'none';
+    content.style.display = isHidden ? 'flex' : 'none';
+    if (indicator) indicator.textContent = isHidden ? '▴' : '▾';
+  }
+});
 
 // Create Mixture Box overlay
 const mixOverlay = document.createElement('div');
@@ -2868,11 +2884,14 @@ function setupMobileUI(): void {
   lookArea.id = 'mobile-look-area';
   document.body.appendChild(lookArea);
 
-  // 2. Action buttons
+  // 2. Action buttons (includes Camera cycle, Jump, Place, and Mine)
   const actions = document.createElement('div');
   actions.id = 'mobile-actions-container';
   actions.innerHTML = `
-    <button class="mobile-btn" id="mbtn-jump">🚀</button>
+    <div style="display: flex; gap: 14px; align-items: center;">
+      <button class="mobile-btn" id="mbtn-camera" style="background: rgba(6, 182, 212, 0.25); border-color: rgba(6, 182, 212, 0.5);">🎥</button>
+      <button class="mobile-btn" id="mbtn-jump">🚀</button>
+    </div>
     <div style="display: flex; gap: 14px;">
       <button class="mobile-btn" id="mbtn-place" style="background: rgba(16, 185, 129, 0.25); border-color: rgba(16, 185, 129, 0.5);">🧱</button>
       <button class="mobile-btn" id="mbtn-mine" style="background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.5);">⚒️</button>
@@ -2993,6 +3012,12 @@ function setupMobileUI(): void {
   });
   jumpBtn.addEventListener('touchend', () => {
     (player as any).keys['Space'] = false;
+  });
+
+  document.getElementById('mbtn-camera')?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    player.cameraMode = (player.cameraMode + 1) % 3;
+    audio.playClickSound();
   });
 }
 
