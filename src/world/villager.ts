@@ -278,11 +278,15 @@ export class Villager {
       this.leftLeg.rotation.x = 0;
       this.rightLeg.rotation.x = 0;
     }
-    // Fall-out-of-world guard: reset villager to village if they fall below y=0
+    // Fall-out-of-world guard: reset villager to village if they fall below y=-5
     if (this.position.y < -5) {
       const rx = Math.floor(122 + Math.random() * 56);
       const rz2 = Math.floor(122 + Math.random() * 56);
-      this.position.set(rx, 37, rz2);
+      let sy = 63;
+      while (sy > 0 && !world.isSolid(rx, sy, rz2)) {
+        sy--;
+      }
+      this.position.set(rx, sy + 1.1, rz2);
       this.velocity.set(0, 0, 0);
     }
 

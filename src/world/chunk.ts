@@ -565,8 +565,8 @@ export class Chunk {
 
               // Add indices (2 triangles, CCW winding)
               // For vertices [v0, v1, v2, v3]:
-              // We must account for Top face winding swap
-              if (face.uvKey === 'top') {
+              // We must account for Top and Bottom face winding swap to prevent backface culling
+              if (face.uvKey === 'top' || face.uvKey === 'bottom') {
                 // Triangle 1: 0, 2, 1
                 // Triangle 2: 1, 2, 3
                 indices.push(

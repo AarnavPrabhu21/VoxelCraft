@@ -675,7 +675,7 @@ export class World {
     return BLOCKS[block]?.solid ?? false;
   }
 
-  public setBlock(x: number, y: number, z: number, type: BlockType): void {
+  public setBlock(x: number, y: number, z: number, type: BlockType, isFlow: boolean = false): void {
     if (y < 0 || y >= CHUNK_HEIGHT) return;
 
     const key = `${x},${y},${z}`;
@@ -725,7 +725,9 @@ export class World {
 
     // Dynamic water flow update triggers
     if (type === BlockType.WATER) {
-      this.activeWater.push({ x, y, z, level: 5 });
+      if (!isFlow) {
+        this.activeWater.push({ x, y, z, level: 5 });
+      }
     } else if (type === BlockType.AIR) {
       // Check neighbors to propagate adjacent water flows
       const neighbors = [
@@ -1021,7 +1023,7 @@ export class World {
       // 1. Check straight down
       const belowType = this.getBlock(w.x, w.y - 1, w.z);
       if (belowType === BlockType.AIR) {
-        this.setBlock(w.x, w.y - 1, w.z, BlockType.WATER);
+        this.setBlock(w.x, w.y - 1, w.z, BlockType.WATER, true);
         nextQueue.push({ x: w.x, y: w.y - 1, z: w.z, level: 5 });
       } else if (w.level > 1) {
         // 2. Spread horizontally to adjacent air blocks
@@ -1033,7 +1035,7 @@ export class World {
         ];
         for (const n of neighbors) {
           if (this.getBlock(n.x, w.y, n.z) === BlockType.AIR) {
-            this.setBlock(n.x, w.y, n.z, BlockType.WATER);
+            this.setBlock(n.x, w.y, n.z, BlockType.WATER, true);
             nextQueue.push({ x: n.x, y: w.y, z: n.z, level: w.level - 1 });
           }
         }

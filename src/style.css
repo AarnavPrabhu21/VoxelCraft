@@ -1111,4 +1111,23 @@ body::after {
     top: 100px !important;
     right: 10px !important;
   }
+
+  /* Short box inventory (hotbar) at the bottom of gameplay on mobile view */
+  .hotbar-container {
+    margin-bottom: 8px !important;
+    gap: 4px !important;
+    padding: 3px !important;
+  }
+
+  .hotbar-slot {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 6px !important;
+  }
+
+  .hotbar-slot .block-icon {
+    width: 22px !important;
+    height: 22px !important;
+    border-radius: 3px !important;
+  }
 }

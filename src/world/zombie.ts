@@ -354,7 +354,11 @@ export class Zombie {
     if (this.position.y < -5) {
       const rx = Math.floor(-98 + Math.random() * 85);
       const rz2 = Math.floor(12 + Math.random() * 85);
-      this.position.set(rx, 37, rz2);
+      let sy = 63;
+      while (sy > 0 && !world.isSolid(rx, sy, rz2)) {
+        sy--;
+      }
+      this.position.set(rx, sy + 1.1, rz2);
       this.velocity.set(0, 0, 0);
       this.mesh.position.copy(this.position);
     }
