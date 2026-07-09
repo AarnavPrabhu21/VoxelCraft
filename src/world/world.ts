@@ -21,6 +21,7 @@ export class World {
   // Water Fluid Flow simulation variables
   private activeWater: { x: number; y: number; z: number; level: number }[] = [];
   private waterTickTimer = 0;
+  private waterLifetimes = new Map<string, number>();
 
   // Active Torch Point Light sources
   private torchLights = new Map<string, THREE.PointLight>();
@@ -723,6 +724,13 @@ export class World {
     // Immediately queue remesh
     this.queueRemesh(chunk);
 
+    // Track water block lifetimes for dynamic evaporation
+    if (type === BlockType.WATER) {
+      this.waterLifetimes.set(key, 2.0); // 2 seconds evaporation timeout
+    } else {
+      this.waterLifetimes.delete(key);
+    }
+
     // Dynamic water flow update triggers
     if (type === BlockType.WATER) {
       if (!isFlow) {
@@ -1003,6 +1011,26 @@ export class World {
 
   // Water Physics Tick Simulation: propagates water horizontally/downward
   public tickWater(dt: number): void {
+    // 1. Evaporate expired water blocks (placed by player or flowed)
+    if (this.waterLifetimes.size > 0) {
+      const toEvaporate: string[] = [];
+      for (const [key, lifetime] of this.waterLifetimes.entries()) {
+        const newLifetime = lifetime - dt;
+        if (newLifetime <= 0) {
+          toEvaporate.push(key);
+        } else {
+          this.waterLifetimes.set(key, newLifetime);
+        }
+      }
+      for (const key of toEvaporate) {
+        this.waterLifetimes.delete(key);
+        const [x, y, z] = key.split(',').map(Number);
+        if (this.getBlock(x, y, z) === BlockType.WATER) {
+          this.setBlock(x, y, z, BlockType.AIR);
+        }
+      }
+    }
+
     this.waterTickTimer += dt;
     if (this.waterTickTimer < 0.16) return; // Tick ~6 times per second
     this.waterTickTimer = 0;
@@ -1020,25 +1048,11 @@ export class World {
       // Verify the target block is still water
       if (this.getBlock(w.x, w.y, w.z) !== BlockType.WATER) continue;
 
-      // 1. Check straight down
+      // 1. Check straight down (water remains 1x1 column, no horizontal spreading)
       const belowType = this.getBlock(w.x, w.y - 1, w.z);
       if (belowType === BlockType.AIR) {
         this.setBlock(w.x, w.y - 1, w.z, BlockType.WATER, true);
         nextQueue.push({ x: w.x, y: w.y - 1, z: w.z, level: 5 });
-      } else if (w.level > 1) {
-        // 2. Spread horizontally to adjacent air blocks
-        const neighbors = [
-          { x: w.x + 1, z: w.z },
-          { x: w.x - 1, z: w.z },
-          { x: w.x, z: w.z + 1 },
-          { x: w.x, z: w.z - 1 }
-        ];
-        for (const n of neighbors) {
-          if (this.getBlock(n.x, w.y, n.z) === BlockType.AIR) {
-            this.setBlock(n.x, w.y, n.z, BlockType.WATER, true);
-            nextQueue.push({ x: n.x, y: w.y, z: n.z, level: w.level - 1 });
-          }
-        }
       }
     }
 

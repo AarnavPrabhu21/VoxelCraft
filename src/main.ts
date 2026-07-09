@@ -1298,6 +1298,16 @@ function triggerGameAction(button: number): void {
       if (!intersectsPlayer || activeBlockType === BlockType.WATER || activeBlockType === BlockType.CANDLE || activeBlockType === BlockType.TORCH) {
         world.setBlock(px, py, pz, activeBlockType);
         audio.playPlaceSound();
+
+        // Spawn a beautiful 3D blocky splash particle effect for water placement!
+        if (activeBlockType === BlockType.WATER) {
+          for (let i = 0; i < 15; i++) {
+            const rx = px + 0.5 + (Math.random() - 0.5) * 0.4;
+            const ry = py + 0.5 + (Math.random() - 0.5) * 0.4;
+            const rz2 = pz + 0.5 + (Math.random() - 0.5) * 0.4;
+            spawnBreakParticles(rx, ry, rz2, BlockType.WATER);
+          }
+        }
       }
     }
   }
