@@ -120,6 +120,7 @@ export class MultiplayerManager {
   private world: World;
   private player: Player;
   private loginUI: any;
+  private ui: any;
   private onWorldSync: (seed: number, modifiedBlocksRecord: Record<string, number>) => void;
 
   public isHost = false;
@@ -142,13 +143,14 @@ export class MultiplayerManager {
     _zombies: Zombie[],
     _villagers: Villager[],
     loginUI: any,
-    _ui: any,
+    ui: any,
     onWorldSync: (seed: number, modifiedBlocksRecord: Record<string, number>) => void
   ) {
     this.scene = scene;
     this.world = world;
     this.player = player;
     this.loginUI = loginUI;
+    this.ui = ui;
     this.onWorldSync = onWorldSync;
 
     this.clientId = 'player-' + Math.floor(Math.random() * 1000000).toString(16);
@@ -232,7 +234,6 @@ export class MultiplayerManager {
     }
 
     console.log(`[Multiplayer] Connecting to global MQTT broker on topic: ${this.topic}`);
-    // Connect to free public EMQX broker (which allows connections from any domain, bypasses all NATs/firewalls)
     this.client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
       clientId: this.clientId,
       clean: true,
@@ -291,7 +292,6 @@ export class MultiplayerManager {
         if (connStatus) connStatus.textContent = "✅ Server ready! Waiting for guest... (Code: " + serverCode + ")";
         this.loginUI.showToast("🏡 Cloud lobby hosted successfully!", "success", 2000);
 
-        // Periodically announce host presence until guest joins
         this.pingInterval = setInterval(() => {
           if (!this.isConnected) {
             this.publish({ type: 'host_ping' });
@@ -314,20 +314,22 @@ export class MultiplayerManager {
     this.isHost = false;
     this.isConnected = false;
 
-    // Timeout guest connection attempt after 15 seconds
     this.connectionTimeout = setTimeout(() => {
       if (!this.isConnected) {
         if (statusDiv) {
           statusDiv.style.color = '#f87171';
           statusDiv.textContent = "❌ Connection timed out. Make sure Host has clicked 'Host New Game'!";
         }
+        document.exitPointerLock();
         this.cleanupLobby();
       }
     }, 15000);
 
+    // Request pointer lock synchronously on direct click gesture
+    document.body.requestPointerLock();
+
     this.connectMQTT(code,
       () => {
-        // Send join ping to host
         this.publish({ type: 'guest_ping' });
       },
       (err) => {
@@ -335,6 +337,7 @@ export class MultiplayerManager {
           statusDiv.style.color = '#f87171';
           statusDiv.textContent = "❌ Failed: " + err;
         }
+        document.exitPointerLock();
       }
     );
   }
@@ -343,24 +346,28 @@ export class MultiplayerManager {
     const connStatus = document.getElementById('connection-status');
 
     if (msg.type === 'host_ping' && !this.isHost && !this.isConnected) {
-      // Guest responds to host ping to complete handshake
       this.publish({ type: 'guest_ping' });
     }
     else if (msg.type === 'guest_ping' && this.isHost && !this.isConnected) {
-      // Host receives guest ping, completes connection
       this.isConnected = true;
       clearInterval(this.pingInterval);
 
-      this.loginUI.showToast("👥 Guest joined the game!", "success");
+      this.loginUI.showToast("👥 Guest joined! Click screen to lock mouse.", "success", 5000);
       if (connStatus) connStatus.textContent = "👥 Connected with Player!";
+      
+      // Update UI title and play buttons
+      const menuTitle = document.getElementById('menu-title');
+      if (menuTitle) menuTitle.innerText = "Multiplayer Game Ready!";
+      const playBtn = document.getElementById('play-btn');
+      if (playBtn) playBtn.innerText = "Resume Game & Play";
+
       document.getElementById('multiplayer-modal')?.classList.remove('active');
       
-      const menuOverlay = document.getElementById('menu-overlay');
-      if (menuOverlay) menuOverlay.style.display = 'none';
+      // Properly hide pause menu using UI lock manager so hotkeys / inventory reactivate
+      this.ui.setLockStatus(true);
       this.player.isLocked = true;
       document.body.requestPointerLock();
 
-      // Synchronize world seed and blocks to guest
       const blocksRecord: Record<string, number> = {};
       this.world.modifiedBlocks.forEach((val, key) => {
         blocksRecord[key] = val;
@@ -373,7 +380,6 @@ export class MultiplayerManager {
       });
     }
     else if (msg.type === 'sync' && !this.isHost && !this.isConnected) {
-      // Guest receives world synchronization from Host
       this.isConnected = true;
       if (this.connectionTimeout) {
         clearTimeout(this.connectionTimeout);
@@ -384,8 +390,9 @@ export class MultiplayerManager {
       this.onWorldSync(msg.seed, msg.blocks);
 
       document.getElementById('multiplayer-modal')?.classList.remove('active');
-      const menuOverlay = document.getElementById('menu-overlay');
-      if (menuOverlay) menuOverlay.style.display = 'none';
+      
+      // Properly hide pause menu using UI lock manager so hotkeys / inventory reactivate
+      this.ui.setLockStatus(true);
       this.player.isLocked = true;
       document.body.requestPointerLock();
     }
@@ -396,7 +403,6 @@ export class MultiplayerManager {
         this.remotePlayer.targetPosition.set(x, y, z);
         this.remotePlayer.mesh.position.set(x, y, z);
 
-        // Auto-teleport Guest to Host's coordinates upon initial join to prevent spawning far away
         if (!this.isHost) {
           this.player.teleport(x, y + 2, z);
           this.loginUI.showToast("⚡ Teleported to Host's location!", "success", 3000);
