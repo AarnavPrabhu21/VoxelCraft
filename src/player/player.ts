@@ -31,6 +31,8 @@ export class Player {
   // Player Stats & Death (Killing option)
   public health = 20;
   public maxHealth = 20;
+  public hunger = 20;
+  public maxHunger = 20;
   public isDead = false;
   
   // Movement settings
@@ -821,6 +823,21 @@ export class Player {
       case BlockType.GRENADE: color = 0x166534; break;
       case BlockType.TIME_BOMB: color = 0xef4444; break;
       case BlockType.MASTER_WEAPON: color = 0xd946ef; break;
+      case BlockType.CACTUS: color = 0x2e7d32; break;
+      case BlockType.SNOW: color = 0xffffff; break;
+      case BlockType.ICE: 
+        color = 0x93c5fd; 
+        transparent = true; 
+        opacity = 0.6; 
+        break;
+      case BlockType.SNOWY_GRASS: color = 0xfafafa; break;
+      case BlockType.SPRUCE_WOOD: color = 0x3e2723; break;
+      case BlockType.SPRUCE_LEAVES: color = 0x1b5e20; break;
+      case BlockType.RED_FLOWER: color = 0xef4444; break;
+      case BlockType.YELLOW_FLOWER: color = 0xfacc15; break;
+      case BlockType.DEAD_BUSH: color = 0xa16207; break;
+      case BlockType.BIRCH_WOOD: color = 0xf5f5f5; break;
+      case BlockType.BIRCH_LEAVES: color = 0xa5d6a7; break;
     }
 
     const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);

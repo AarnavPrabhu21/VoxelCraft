@@ -646,40 +646,122 @@ export class AmbientBuffalo {
   private height = 0.9;
   private legs: THREE.Mesh[] = [];
 
-  constructor(x: number, y: number, z: number) {
+  // Animal Type: 0 = COW, 1 = SHEEP, 2 = PIG, 3 = CHICKEN
+  public animalType: number;
+
+  constructor(x: number, y: number, z: number, type?: number) {
     this.position.set(x, y, z);
     this.mesh.position.copy(this.position);
-    this.buildBuffaloMesh();
-    this.mesh.name = "ambient-buffalo";
+    this.animalType = type !== undefined ? type : Math.floor(Math.random() * 4);
+    this.buildAnimalMesh();
+    this.mesh.name = "ambient-animal";
   }
 
-  private buildBuffaloMesh(): void {
+  private buildAnimalMesh(): void {
+    // Clear any existing children
+    while (this.mesh.children.length > 0) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
+    this.legs = [];
+
     const blackMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
     const greyMat = new THREE.MeshLambertMaterial({ color: 0xa1a1aa });
+    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const pinkMat = new THREE.MeshLambertMaterial({ color: 0xf472b6 });
+    const darkPinkMat = new THREE.MeshLambertMaterial({ color: 0xdb2777 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xfbcfe8 });
+    const yellowMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+    const redMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+    const brownMat = new THREE.MeshLambertMaterial({ color: 0x5c3d2e });
 
-    // Large bulky body
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.65), blackMat);
-    body.position.y = 0.42;
-    this.mesh.add(body);
+    if (this.animalType === 0) {
+      // COW
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.65), brownMat);
+      body.position.y = 0.42;
+      this.mesh.add(body);
 
-    // Head
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), blackMat);
-    head.position.set(0, 0.48, 0.32);
-    this.mesh.add(head);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), brownMat);
+      head.position.set(0, 0.48, 0.32);
+      this.mesh.add(head);
 
-    // Curved Horns
-    const hornGeo = new THREE.BoxGeometry(0.22, 0.06, 0.06);
-    const hornL = new THREE.Mesh(hornGeo, greyMat);
-    hornL.position.set(-0.16, 0.08, 0); hornL.rotation.z = Math.PI / 6; head.add(hornL);
-    const hornR = new THREE.Mesh(hornGeo, greyMat);
-    hornR.position.set(0.16, 0.08, 0); hornR.rotation.z = -Math.PI / 6; head.add(hornR);
+      const hornGeo = new THREE.BoxGeometry(0.22, 0.06, 0.06);
+      const hornL = new THREE.Mesh(hornGeo, greyMat);
+      hornL.position.set(-0.16, 0.08, 0); hornL.rotation.z = Math.PI / 6; head.add(hornL);
+      const hornR = new THREE.Mesh(hornGeo, greyMat);
+      hornR.position.set(0.16, 0.08, 0); hornR.rotation.z = -Math.PI / 6; head.add(hornR);
 
-    // Legs
-    const legGeo = new THREE.BoxGeometry(0.12, 0.25, 0.12);
-    const leg1 = new THREE.Mesh(legGeo, blackMat); leg1.position.set(-0.15, 0.125, 0.22); this.mesh.add(leg1); this.legs.push(leg1);
-    const leg2 = new THREE.Mesh(legGeo, blackMat); leg2.position.set(0.15, 0.125, 0.22); this.mesh.add(leg2); this.legs.push(leg2);
-    const leg3 = new THREE.Mesh(legGeo, blackMat); leg3.position.set(-0.15, 0.125, -0.22); this.mesh.add(leg3); this.legs.push(leg3);
-    const leg4 = new THREE.Mesh(legGeo, blackMat); leg4.position.set(0.15, 0.125, -0.22); this.mesh.add(leg4); this.legs.push(leg4);
+      const legGeo = new THREE.BoxGeometry(0.12, 0.25, 0.12);
+      const leg1 = new THREE.Mesh(legGeo, blackMat); leg1.position.set(-0.15, 0.125, 0.22); this.mesh.add(leg1); this.legs.push(leg1);
+      const leg2 = new THREE.Mesh(legGeo, blackMat); leg2.position.set(0.15, 0.125, 0.22); this.mesh.add(leg2); this.legs.push(leg2);
+      const leg3 = new THREE.Mesh(legGeo, blackMat); leg3.position.set(-0.15, 0.125, -0.22); this.mesh.add(leg3); this.legs.push(leg3);
+      const leg4 = new THREE.Mesh(legGeo, blackMat); leg4.position.set(0.15, 0.125, -0.22); this.mesh.add(leg4); this.legs.push(leg4);
+    } 
+    else if (this.animalType === 1) {
+      // SHEEP
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.62), whiteMat);
+      body.position.y = 0.42;
+      this.mesh.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), skinMat);
+      head.position.set(0, 0.46, 0.3);
+      this.mesh.add(head);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.12), whiteMat);
+      cap.position.set(0, 0.1, -0.02);
+      head.add(cap);
+
+      const legGeo = new THREE.BoxGeometry(0.11, 0.25, 0.11);
+      const leg1 = new THREE.Mesh(legGeo, whiteMat); leg1.position.set(-0.14, 0.125, 0.2); this.mesh.add(leg1); this.legs.push(leg1);
+      const leg2 = new THREE.Mesh(legGeo, whiteMat); leg2.position.set(0.14, 0.125, 0.2); this.mesh.add(leg2); this.legs.push(leg2);
+      const leg3 = new THREE.Mesh(legGeo, whiteMat); leg3.position.set(-0.14, 0.125, -0.2); this.mesh.add(leg3); this.legs.push(leg3);
+      const leg4 = new THREE.Mesh(legGeo, whiteMat); leg4.position.set(0.14, 0.125, -0.2); this.mesh.add(leg4); this.legs.push(leg4);
+    } 
+    else if (this.animalType === 2) {
+      // PIG
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.58), pinkMat);
+      body.position.y = 0.38;
+      this.mesh.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), pinkMat);
+      head.position.set(0, 0.42, 0.28);
+      this.mesh.add(head);
+
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.06), darkPinkMat);
+      snout.position.set(0, -0.04, 0.11);
+      head.add(snout);
+
+      const legGeo = new THREE.BoxGeometry(0.11, 0.21, 0.11);
+      const leg1 = new THREE.Mesh(legGeo, pinkMat); leg1.position.set(-0.13, 0.105, 0.18); this.mesh.add(leg1); this.legs.push(leg1);
+      const leg2 = new THREE.Mesh(legGeo, pinkMat); leg2.position.set(0.13, 0.105, 0.18); this.mesh.add(leg2); this.legs.push(leg2);
+      const leg3 = new THREE.Mesh(legGeo, pinkMat); leg3.position.set(-0.13, 0.105, -0.18); this.mesh.add(leg3); this.legs.push(leg3);
+      const leg4 = new THREE.Mesh(legGeo, pinkMat); leg4.position.set(0.13, 0.105, -0.18); this.mesh.add(leg4); this.legs.push(leg4);
+    } 
+    else {
+      // CHICKEN
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.26), whiteMat);
+      body.position.y = 0.26;
+      this.mesh.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), whiteMat);
+      head.position.set(0, 0.38, 0.1);
+      this.mesh.add(head);
+
+      const beak = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.06), yellowMat);
+      beak.position.set(0, 0.02, 0.08);
+      head.add(beak);
+
+      const wattle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.03), redMat);
+      wattle.position.set(0, -0.03, 0.05);
+      head.add(wattle);
+
+      const wingGeo = new THREE.BoxGeometry(0.04, 0.12, 0.18);
+      const wingL = new THREE.Mesh(wingGeo, whiteMat); wingL.position.set(-0.13, 0.26, 0); this.mesh.add(wingL);
+      const wingR = new THREE.Mesh(wingGeo, whiteMat); wingR.position.set(0.13, 0.26, 0); this.mesh.add(wingR);
+
+      const legGeo = new THREE.BoxGeometry(0.05, 0.16, 0.05);
+      const leg1 = new THREE.Mesh(legGeo, yellowMat); leg1.position.set(-0.06, 0.08, 0); this.mesh.add(leg1); this.legs.push(leg1);
+      const leg2 = new THREE.Mesh(legGeo, yellowMat); leg2.position.set(0.06, 0.08, 0); this.mesh.add(leg2); this.legs.push(leg2);
+    }
   }
 
   public update(dt: number, world: World): void {

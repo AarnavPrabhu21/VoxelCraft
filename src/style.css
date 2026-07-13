@@ -1,5 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Press+Start+2P&display=swap');
 
+.hidden {
+  display: none !important;
+}
+
 :root {
   --font-retro: 'Press Start 2P', monospace;
   --font-sans: 'Inter', sans-serif;
@@ -694,6 +698,481 @@ canvas {
   box-shadow: 0 0 8px rgba(249, 115, 22, 0.6);
 }
 
+/* Cactus */
+.block-type-29 {
+  background: linear-gradient(to bottom, #2e7d32 0%, #2e7d32 100%);
+  border: 1px solid #1b5e20;
+  box-shadow: inset 0 0 3px #1b5e20;
+}
+
+/* Snow */
+.block-type-30 {
+  background: radial-gradient(circle, #ffffff 60%, #e2e8f0 100%);
+  border: 1px solid #cbd5e1;
+}
+
+/* Ice */
+.block-type-31 {
+  background: linear-gradient(135deg, rgba(147, 197, 253, 0.8) 0%, rgba(59, 130, 246, 0.4) 100%);
+  border: 1px solid #60a5fa;
+  box-shadow: inset 0 0 4px rgba(255,255,255,0.6);
+}
+
+/* Snowy Grass */
+.block-type-32 {
+  background: linear-gradient(to bottom, #ffffff 0%, #ffffff 40%, #79553d 41%, #79553d 100%);
+  border: 1px solid #94a3b8;
+}
+
+/* Spruce Wood */
+.block-type-33 {
+  background: linear-gradient(to right, #3e2723 0%, #3e2723 20%, #1b0000 21%, #1b0000 40%, #3e2723 41%, #3e2723 80%, #1b0000 81%, #1b0000 100%);
+  border: 1px solid #270f0a;
+}
+
+/* Spruce Leaves */
+.block-type-34 {
+  background: radial-gradient(circle, #1b5e20 50%, #0d2f10 100%);
+  border: 1px solid #0a1f0a;
+}
+
+/* Red Flower */
+.block-type-35 {
+  background: radial-gradient(circle at 50% 35%, #ef4444 35%, #22c55e 40%, #22c55e 100%);
+  border: 1px solid #dc2626;
+}
+
+/* Yellow Flower */
+.block-type-36 {
+  background: radial-gradient(circle at 50% 35%, #facc15 35%, #22c55e 40%, #22c55e 100%);
+  border: 1px solid #ca8a04;
+}
+
+/* Dead Bush */
+.block-type-37 {
+  background: linear-gradient(135deg, #a16207 40%, #78350f 100%);
+  border: 1px solid #713f12;
+}
+
+/* Birch Wood */
+.block-type-38 {
+  background: linear-gradient(to right, #f5f5f5 0%, #f5f5f5 70%, #424242 71%, #424242 80%, #f5f5f5 81%, #f5f5f5 100%);
+  border: 1px solid #d6d6d6;
+}
+
+/* Birch Leaves */
+.block-type-39 {
+  background: radial-gradient(circle, #84cc16 50%, #4d7c0f 100%);
+  border: 1px solid #3f6212;
+}
+
+/* Apple */
+.block-type-40 {
+  background: radial-gradient(circle, #ef4444 60%, #dc2626 100%);
+  border: 1px solid #b91c1c;
+  position: relative;
+}
+.block-type-40::after {
+  content: '🍎';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Farming Seeds & Items */
+.block-type-41 {
+  background: radial-gradient(circle, #86efac 60%, #15803d 100%);
+  border: 1px solid #166534;
+  position: relative;
+}
+.block-type-41::after {
+  content: '🌱';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-42 {
+  background: radial-gradient(circle, #fef08a 60%, #a16207 100%);
+  border: 1px solid #713f12;
+  position: relative;
+}
+.block-type-42::after {
+  content: '🌾';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-43 {
+  background: radial-gradient(circle, #f3f4f6 60%, #d1d5db 100%);
+  border: 1px solid #9ca3af;
+  position: relative;
+}
+.block-type-43::after {
+  content: '🍚';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-44 {
+  background: radial-gradient(circle, #fef08a 60%, #d97706 100%);
+  border: 1px solid #b45309;
+  position: relative;
+}
+.block-type-44::after {
+  content: '🥭';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-45 {
+  background: linear-gradient(to bottom, #fef08a 0%, #eab308 100%);
+  border: 1px solid #ca8a04;
+  position: relative;
+}
+.block-type-45::after {
+  content: '🌾';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-46 {
+  background: linear-gradient(to bottom, #dcfce7 0%, #22c55e 100%);
+  border: 1px solid #16a34a;
+  position: relative;
+}
+.block-type-46::after {
+  content: '🍚';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-47 {
+  background: linear-gradient(to bottom, #fef9c3 0%, #eab308 100%);
+  border: 1px solid #ca8a04;
+  position: relative;
+}
+.block-type-47::after {
+  content: '🥭';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-48 {
+  background: radial-gradient(circle, #4ade80 60%, #16a34a 100%);
+  border: 1px solid #15803d;
+  position: relative;
+}
+.block-type-48::after {
+  content: '🌱';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-49 {
+  background: radial-gradient(circle, #22c55e 60%, #15803d 100%);
+  border: 1px solid #166534;
+  position: relative;
+}
+.block-type-49::after {
+  content: '🌿';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-57 {
+  background: radial-gradient(circle, #60a5fa 60%, #2563eb 100%);
+  border: 1px solid #1d4ed8;
+  position: relative;
+}
+.block-type-57::after {
+  content: '💧';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Pet Spawn Eggs */
+.block-type-50 {
+  background: radial-gradient(circle, #fb923c 60%, #ea580c 100%);
+  border: 1px solid #c2410c;
+  position: relative;
+}
+.block-type-50::after {
+  content: '🐶';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-51 {
+  background: radial-gradient(circle, #facc15 60%, #ca8a04 100%);
+  border: 1px solid #a16207;
+  position: relative;
+}
+.block-type-51::after {
+  content: '🐱';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-52 {
+  background: radial-gradient(circle, #a8a29e 60%, #78716c 100%);
+  border: 1px solid #57534e;
+  position: relative;
+}
+.block-type-52::after {
+  content: '🐴';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-53 {
+  background: radial-gradient(circle, #f472b6 60%, #db2777 100%);
+  border: 1px solid #be185d;
+  position: relative;
+}
+.block-type-53::after {
+  content: '🦄';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-54 {
+  background: radial-gradient(circle, #78350f 60%, #451a03 100%);
+  border: 1px solid #7c2d12;
+  position: relative;
+}
+.block-type-54::after {
+  content: '🐃';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-55 {
+  background: radial-gradient(circle, #cbd5e1 60%, #64748b 100%);
+  border: 1px solid #475569;
+  position: relative;
+}
+.block-type-55::after {
+  content: '🫏';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+.block-type-56 {
+  background: radial-gradient(circle, #e2e8f0 60%, #94a3b8 100%);
+  border: 1px solid #64748b;
+  position: relative;
+}
+.block-type-56::after {
+  content: '🐭';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Sniper Rifle */
+.block-type-58 {
+  background: radial-gradient(circle, #475569 60%, #1e293b 100%);
+  border: 1px solid #0f172a;
+  position: relative;
+}
+.block-type-58::after {
+  content: '🔭';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Detonator Remote */
+.block-type-59 {
+  background: radial-gradient(circle, #ef4444 60%, #991b1b 100%);
+  border: 1px solid #450a0a;
+  position: relative;
+}
+.block-type-59::after {
+  content: '🕹️';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Mobile Phone */
+.block-type-60 {
+  background: radial-gradient(circle, #3b82f6 60%, #1d4ed8 100%);
+  border: 1px solid #1e3a8a;
+  position: relative;
+}
+.block-type-60::after {
+  content: '📱';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Sniper Scope Overlay */
+#sniper-scope {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 35%, rgba(0, 0, 0, 0.94) 55%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+#sniper-scope::before {
+  content: '';
+  width: 100%;
+  height: 2px;
+  background: rgba(239, 68, 68, 0.55);
+  position: absolute;
+}
+#sniper-scope::after {
+  content: '';
+  width: 2px;
+  height: 100%;
+  background: rgba(239, 68, 68, 0.55);
+  position: absolute;
+}
+.scope-circle {
+  width: 320px;
+  height: 320px;
+  border: 3px solid rgba(239, 68, 68, 0.7);
+  border-radius: 50%;
+  position: absolute;
+  box-shadow: 0 0 25px rgba(239, 68, 68, 0.2);
+}
+
+/* Mobile Phone Slide-up UI Panel */
+#mobile-phone-overlay {
+  position: fixed;
+  bottom: -600px;
+  right: 20px;
+  width: 280px;
+  height: 480px;
+  background: #0f172a;
+  border: 4px solid #334155;
+  border-radius: 36px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+  z-index: 8500;
+  transition: bottom 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #fff;
+  overflow: hidden;
+  pointer-events: auto;
+}
+#mobile-phone-overlay.active {
+  bottom: 90px;
+}
+.phone-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  position: relative;
+}
+.phone-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: #94a3b8;
+  margin-bottom: 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  padding-bottom: 6px;
+}
+.phone-app-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-top: 10px;
+}
+.phone-app {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 20px 8px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.phone-app:hover {
+  transform: translateY(-2px);
+  background: rgba(99,102,241,0.18);
+  border-color: rgba(99,102,241,0.5);
+  box-shadow: 0 4px 15px rgba(99,102,241,0.2);
+}
+.phone-app-icon {
+  font-size: 32px;
+  margin-bottom: 8px;
+}
+.phone-app-name {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.phone-home-button {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid #475569;
+  align-self: center;
+  margin: 10px 0;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+.phone-home-button:hover {
+  background: rgba(255,255,255,0.1);
+}
+.phone-home-button:active {
+  transform: scale(0.95);
+}
+
 /* Keyframe animations */
 @keyframes titlePulse {
   from {
@@ -1094,8 +1573,10 @@ body::after {
     max-width: 90vw !important;
     gap: 6px !important;
     padding: 4px 10px 4px 6px !important;
-    top: 10px !important;
-    left: 10px !important;
+    bottom: 10px !important;
+    right: 10px !important;
+    top: auto !important;
+    left: auto !important;
   }
 
   #user-name {

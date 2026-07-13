@@ -15,6 +15,7 @@ export interface GameSaveData {
     y: number;
     z: number;
     health: number;
+    hunger: number;
     flyMode: boolean;
   };
   hotbarSlots: number[];
@@ -82,6 +83,7 @@ export async function loadGame(user: User): Promise<{ data: GameSaveData | null;
 export function collectSaveData(
   playerPos: { x: number; y: number; z: number },
   playerHealth: number,
+  playerHunger: number,
   flyMode: boolean,
   hotbarSlots: number[],
   activeSlotIndex: number,
@@ -105,6 +107,7 @@ export function collectSaveData(
       y: Math.round(playerPos.y * 10) / 10,
       z: Math.round(playerPos.z * 10) / 10,
       health: playerHealth,
+      hunger: playerHunger,
       flyMode
     },
     hotbarSlots: [...hotbarSlots],

@@ -165,16 +165,28 @@ export class Zombie {
     this.mesh.add(this.rightLeg);
   }
 
-  // Teleport zombie inside the Zombie Zone
-  public respawn(_playerPos: THREE.Vector3, world: World): void {
+  // Teleport zombie near playerPos (during night) or inside Zombie Zone (during day)
+  public respawn(playerPos: THREE.Vector3, world: World): void {
     this.health = this.maxHealth;
     this.isDead = false;
     this.mesh.visible = true;
     this.velocity.set(0, 0, 0);
 
-    // Random position inside Zombie Zone (X: -100 to -10, Z: 10 to 100)
-    const sx = Math.floor(-100 + Math.random() * 90);
-    const sz = Math.floor(10 + Math.random() * 90);
+    const isNight = (window as any).isNight || false;
+    let sx = 0;
+    let sz = 0;
+
+    if (isNight || !isPlayerInZombieZone(playerPos.x, playerPos.z)) {
+      // Spawn near the player (distance 24 to 44 blocks away)
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 24 + Math.random() * 20;
+      sx = Math.floor(playerPos.x + Math.cos(angle) * dist);
+      sz = Math.floor(playerPos.z + Math.sin(angle) * dist);
+    } else {
+      // Spawn inside Zombie Zone
+      sx = Math.floor(-100 + Math.random() * 90);
+      sz = Math.floor(10 + Math.random() * 90);
+    }
 
     // Search surface Y height
     let sy = 63;
@@ -240,6 +252,27 @@ export class Zombie {
   ): void {
     if (this.isDead) return;
 
+    const isNight = (window as any).isNight || false;
+
+    // Daylight burning logic: if it's day, zombie is not a boss, and is under open sky, catch fire!
+    const isBoss = (this as any).tier === 'maha' || (this as any).tier === 'raja';
+    if (!isNight && !isBoss) {
+      let hasCeiling = false;
+      const zx = Math.floor(this.position.x);
+      const zy = Math.floor(this.position.y);
+      const zz = Math.floor(this.position.z);
+      // Scan upwards to see if there is any cover
+      for (let y = zy + 2; y < 64; y++) {
+        if (world.isSolid(zx, y, zz)) {
+          hasCeiling = true;
+          break;
+        }
+      }
+      if (!hasCeiling && this.fireTimer <= 0) {
+        this.fireTimer = 4.0; // Ignite for 4 seconds
+      }
+    }
+
     // Handle Fire Damage Ticks and Visual flickering
     if (this.fireTimer > 0) {
       this.fireTimer -= dt;
@@ -287,8 +320,8 @@ export class Zombie {
     // Check if player is inside an enclosed house
     const isPlayerSafe = isPlayerInEnclosedHouse(playerPos.x, playerPos.y, playerPos.z, world);
 
-    // AI Logic: track target if nearby, player is in Zombie Zone, and player is not inside a safe house (always track in Battle Mode)
-    const playerInZone = (window as any).battleModeActive || isPlayerInZombieZone(playerPos.x, playerPos.z);
+    // AI Logic: track target if nearby, and (player is in Zombie Zone OR it is night time OR battle mode active), and player is not inside a safe house
+    const playerInZone = (window as any).battleModeActive || isPlayerInZombieZone(playerPos.x, playerPos.z) || isNight;
     const shouldTrack = (playerInZone && targetDist < 35 && targetDist > 1.0) && !(isPlayerTarget && isPlayerSafe);
 
     if (shouldTrack) {
@@ -322,7 +355,8 @@ export class Zombie {
     this.applyPhysics(dt, world);
 
     // Constrain position within Zombie Zone bounds (X: -100 to -10, Z: 10 to 100)
-    if (!(window as any).battleModeActive) {
+    // Do not constrain during night time or in battle mode!
+    if (!(window as any).battleModeActive && !isNight) {
       if (this.position.x < -100) { this.position.x = -100; this.velocity.x = 0; }
       if (this.position.x > -10) { this.position.x = -10; this.velocity.x = 0; }
       if (this.position.z < 10) { this.position.z = 10; this.velocity.z = 0; }

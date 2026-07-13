@@ -6,10 +6,76 @@ export const CHUNK_SIZE = 16;
 export const CHUNK_HEIGHT = 64;
 export const WATER_LEVEL = 15;
 
+export const BiomeType = {
+  PLAINS: 0,
+  FOREST: 1,
+  DESERT: 2,
+  MOUNTAINS: 3,
+  TUNDRA: 4,
+  SWAMP: 5,
+  OCEAN: 6
+} as const;
+export type BiomeType = typeof BiomeType[keyof typeof BiomeType];
+
+export function getBiome(wx: number, wz: number, noise: ImprovedNoise): BiomeType {
+  const tempNoise = noise.noise2D(wx * 0.003, wz * 0.003);
+  const humidNoise = noise.noise2D(wx * 0.003 + 500, wz * 0.003 + 500);
+  const mountainNoise = noise.noise2D(wx * 0.007 + 1000, wz * 0.007 + 1000);
+  const oceanNoise = noise.noise2D(wx * 0.002 - 1000, wz * 0.002 - 1000);
+
+  if (oceanNoise < -0.38) {
+    return BiomeType.OCEAN;
+  } else if (mountainNoise > 0.42) {
+    return BiomeType.MOUNTAINS;
+  } else if (tempNoise < -0.15) {
+    return BiomeType.TUNDRA;
+  } else if (tempNoise > 0.25 && humidNoise < -0.15) {
+    return BiomeType.DESERT;
+  } else if (tempNoise >= -0.15 && tempNoise <= 0.25 && humidNoise > 0.3) {
+    return BiomeType.SWAMP;
+  } else if (tempNoise >= -0.15 && tempNoise <= 0.25 && humidNoise > -0.05) {
+    return BiomeType.FOREST;
+  } else {
+    return BiomeType.PLAINS;
+  }
+}
+
+export function getBiomeHeight(wx: number, wz: number, biome: BiomeType, noise: ImprovedNoise): number {
+  let height = 25;
+  switch (biome) {
+    case BiomeType.PLAINS:
+      height = 22 + Math.floor(noise.fbm2D(wx * 0.012, wz * 0.012, 3, 0.45, 2.0) * 6);
+      break;
+    case BiomeType.FOREST:
+      height = 24 + Math.floor(noise.fbm2D(wx * 0.008, wz * 0.008, 4, 0.5, 2.0) * 11);
+      break;
+    case BiomeType.DESERT:
+      height = 21 + Math.floor(Math.sin(wx * 0.05) * Math.cos(wz * 0.05) * 5 + noise.noise2D(wx * 0.015, wz * 0.015) * 2);
+      break;
+    case BiomeType.MOUNTAINS: {
+      const mNoise = noise.fbm2D(wx * 0.012, wz * 0.012, 4, 0.55, 2.1);
+      height = 28 + Math.floor(mNoise * 26 + Math.pow(Math.max(0, mNoise), 2) * 12);
+      break;
+    }
+    case BiomeType.TUNDRA:
+      height = 23 + Math.floor(noise.fbm2D(wx * 0.01, wz * 0.01, 3, 0.45, 2.0) * 6);
+      break;
+    case BiomeType.SWAMP:
+      height = WATER_LEVEL + 1 + Math.floor(noise.noise2D(wx * 0.02, wz * 0.02) * 1.5);
+      break;
+    case BiomeType.OCEAN:
+      height = 7 + Math.floor(noise.fbm2D(wx * 0.015, wz * 0.015, 3, 0.5, 2.0) * 5);
+      break;
+  }
+  return height;
+}
+
+
 export interface IWorld {
   getBlock(x: number, y: number, z: number): BlockType;
   isSolid(x: number, y: number, z: number): boolean;
   modifiedBlocks: Map<string, BlockType>;
+  noise: ImprovedNoise;
 }
 
 export class Chunk {
@@ -64,24 +130,32 @@ export class Chunk {
         const wx = worldXOffset + lx;
         const wz = worldZOffset + lz;
 
-        // FBM 2D height noise
-        // Scale frequency to make smooth hills
-        const heightNoise = noise.fbm2D(wx * 0.008, wz * 0.008, 4, 0.5, 2.0);
-        let surfaceHeight = Math.floor((heightNoise + 1) * 17 + 10);
+        let surfaceHeight = 35;
+        let biome: BiomeType = BiomeType.PLAINS;
+        let isSpecialZone = false;
 
         // Flatten the region X:100-200, Z:100-200 for the Village Zone
         if (wx >= 100 && wx <= 200 && wz >= 100 && wz <= 200) {
           surfaceHeight = 35;
+          isSpecialZone = true;
         }
-
         // Flatten the region X:-200 to -100, Z:-200 to -100 for the Modern City Zone
-        if (wx >= -200 && wx <= -100 && wz >= -200 && wz <= -100) {
+        else if (wx >= -200 && wx <= -100 && wz >= -200 && wz <= -100) {
           surfaceHeight = 35;
+          isSpecialZone = true;
         }
-
         // Flatten the region X:-100 to -10, Z:10 to 100 for the Zombie Zone
-        if (wx >= -100 && wx <= -10 && wz >= 10 && wz <= 100) {
+        else if (wx >= -100 && wx <= -10 && wz >= 10 && wz <= 100) {
           surfaceHeight = 35;
+          isSpecialZone = true;
+        }
+        // Procedural biomes outside of special zones
+        else {
+          biome = getBiome(wx, wz, noise);
+          surfaceHeight = getBiomeHeight(wx, wz, biome, noise);
+          // Clip height
+          if (surfaceHeight >= CHUNK_HEIGHT) surfaceHeight = CHUNK_HEIGHT - 2;
+          if (surfaceHeight < 1) surfaceHeight = 1;
         }
 
         for (let ly = 0; ly < CHUNK_HEIGHT; ly++) {
@@ -110,23 +184,57 @@ export class Chunk {
               }
             }
           } else if (ly < surfaceHeight) {
-            // Sub-surface dirt
-            blockType = BlockType.DIRT;
+            // Sub-surface
+            if (isSpecialZone) {
+              blockType = BlockType.DIRT;
+            } else if (biome === BiomeType.DESERT) {
+              blockType = BlockType.SAND; // Desert has deep sand layers
+            } else {
+              blockType = BlockType.DIRT;
+            }
           } else if (ly === surfaceHeight) {
             // Surface block
-            if (wx >= -200 && wx <= -100 && wz >= -200 && wz <= -100) {
-              blockType = BlockType.STONE; // concrete streets!
-            } else if (wx >= -100 && wx <= -10 && wz >= 10 && wz <= 100) {
-              blockType = BlockType.DIRT; // barren dirt wasteland for Zombie Zone!
-            } else if (surfaceHeight <= WATER_LEVEL + 1) {
-              // Sand beaches near water
-              blockType = BlockType.SAND;
+            if (isSpecialZone) {
+              if (wx >= -200 && wx <= -100 && wz >= -200 && wz <= -100) {
+                blockType = BlockType.STONE; // concrete streets!
+              } else if (wx >= -100 && wx <= -10 && wz >= 10 && wz <= 100) {
+                blockType = BlockType.DIRT; // barren dirt wasteland for Zombie Zone!
+              } else {
+                blockType = BlockType.GRASS;
+              }
             } else {
-              blockType = BlockType.GRASS;
+              if (biome === BiomeType.DESERT) {
+                blockType = BlockType.SAND;
+              } else if (biome === BiomeType.TUNDRA) {
+                blockType = BlockType.SNOWY_GRASS;
+              } else if (biome === BiomeType.MOUNTAINS) {
+                if (ly > 42) {
+                  blockType = BlockType.SNOW; // Snowy peak
+                } else if (ly > 35) {
+                  blockType = BlockType.STONE; // Bare stone peaks
+                } else {
+                  blockType = BlockType.GRASS;
+                }
+              } else if (biome === BiomeType.SWAMP) {
+                blockType = Math.random() > 0.4 ? BlockType.GRASS : BlockType.DIRT;
+              } else if (biome === BiomeType.OCEAN) {
+                blockType = BlockType.SAND;
+              } else {
+                // Plains & Forest
+                if (surfaceHeight <= WATER_LEVEL + 1) {
+                  blockType = BlockType.SAND;
+                } else {
+                  blockType = BlockType.GRASS;
+                }
+              }
             }
           } else if (ly <= WATER_LEVEL) {
-            // Fill water up to WATER_LEVEL
-            blockType = BlockType.WATER;
+            // Liquid fill (Water or Ice)
+            if (!isSpecialZone && biome === BiomeType.TUNDRA && ly === WATER_LEVEL) {
+              blockType = BlockType.ICE; // Tundra water surface is packed ice!
+            } else {
+              blockType = BlockType.WATER;
+            }
           }
 
           this.blocks[this.getIndex(lx, ly, lz)] = blockType;
@@ -152,7 +260,7 @@ export class Chunk {
     this.isDirty = true;
   }
 
-  // Procedural tree decorator (called after neighboring chunks are generated to avoid leaf cutoffs)
+  // Procedural biome decorator
   public decorate(): void {
     const worldXOffset = this.x * CHUNK_SIZE;
     const worldZOffset = this.z * CHUNK_SIZE;
@@ -177,18 +285,19 @@ export class Chunk {
       return;
     }
 
-    // Use a deterministic seed helper for tree spawning based on chunk coordinates
+    // Use a deterministic seed helper based on chunk coordinates
     const chunkSeed = Math.sin(this.x * 12.9898 + this.z * 78.233) * 43758.5453;
     const rand = (s: number) => {
       const x = Math.sin(s) * 1000;
       return x - Math.floor(x);
     };
 
-    // Try to spawn 0 to 2 trees per chunk
-    const treeCount = Math.floor(rand(chunkSeed) * 3);
-    for (let t = 0; t < treeCount; t++) {
-      const tx = Math.floor(rand(chunkSeed + t * 10) * (CHUNK_SIZE - 4)) + 2;
-      const tz = Math.floor(rand(chunkSeed + t * 20) * (CHUNK_SIZE - 4)) + 2;
+    const noise = this.world.noise;
+
+    // Try to spawn decorations per chunk
+    for (let i = 0; i < 14; i++) {
+      const tx = Math.floor(rand(chunkSeed + i * 11) * (CHUNK_SIZE - 4)) + 2;
+      const tz = Math.floor(rand(chunkSeed + i * 29) * (CHUNK_SIZE - 4)) + 2;
 
       // Find top block
       let ty = CHUNK_HEIGHT - 1;
@@ -196,41 +305,319 @@ export class Chunk {
         ty--;
       }
 
-      if (this.getBlockLocal(tx, ty, tz) === BlockType.GRASS) {
-        // Spawn tree
-        const treeHeight = 4 + Math.floor(rand(chunkSeed + t * 30) * 3);
-        
-        // Replace surface grass with dirt under tree
-        this.setBlockLocal(tx, ty, tz, BlockType.DIRT);
+      // Check global coordinates
+      const wx = worldXOffset + tx;
+      const wz = worldZOffset + tz;
 
-        // Trunk
-        for (let h = 1; h <= treeHeight; h++) {
-          if (ty + h < CHUNK_HEIGHT) {
-            this.setBlockLocal(tx, ty + h, tz, BlockType.WOOD);
-          }
-        }
+      // Avoid spawning decorations too close to spawn (0,0) where the bungalow is built
+      if (Math.abs(wx) < 22 && Math.abs(wz) < 22) continue;
 
-        // Leaves canopy
-        const canopyBase = ty + treeHeight - 2;
-        for (let ly = canopyBase; ly <= canopyBase + 3; ly++) {
-          if (ly >= CHUNK_HEIGHT) continue;
-          
-          const isTopLayer = ly === canopyBase + 3;
-          const radius = isTopLayer ? 1 : 2;
+      // Get the biome type for this spot
+      const biome = getBiome(wx, wz, noise);
+      const topBlock = this.getBlockLocal(tx, ty, tz);
 
-          for (let lx = tx - radius; lx <= tx + radius; lx++) {
-            for (let lz = tz - radius; lz <= tz + radius; lz++) {
-              // Avoid corners for rounded look in larger layers
-              if (radius === 2 && Math.abs(lx - tx) === 2 && Math.abs(lz - tz) === 2) {
-                if (rand(chunkSeed + lx + lz) > 0.5) continue;
-              }
-              // Don't replace trunk
-              if (lx === tx && lz === tz && ly <= ty + treeHeight) continue;
-              
-              if (this.getBlockLocal(lx, ly, lz) === BlockType.AIR) {
-                this.setBlockLocal(lx, ly, lz, BlockType.LEAVES);
+      // Perform biome specific decorations
+      if (biome === BiomeType.DESERT) {
+        if (topBlock === BlockType.SAND) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.12) {
+            // Spawn Cactus (height 2-3)
+            const cactusHeight = 2 + Math.floor(rand(chunkSeed + i * 7) * 2);
+            for (let h = 1; h <= cactusHeight; h++) {
+              if (ty + h < CHUNK_HEIGHT) {
+                this.setBlockLocal(tx, ty + h, tz, BlockType.CACTUS);
               }
             }
+          } else if (spawnRand < 0.3) {
+            // Spawn Dead Bush
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.DEAD_BUSH);
+            }
+          }
+        }
+      } else if (biome === BiomeType.TUNDRA) {
+        if (topBlock === BlockType.SNOWY_GRASS) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.08) {
+            // Spawn Spruce Tree (covered in snow)
+            const treeHeight = 5 + Math.floor(rand(chunkSeed + i * 7) * 3);
+            this.spawnSpruceTree(tx, ty, tz, treeHeight, true);
+          } else if (spawnRand < 0.14) {
+            // Spawn Dead Bush / twigs
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.DEAD_BUSH);
+            }
+          }
+        }
+      } else if (biome === BiomeType.MOUNTAINS) {
+        if (topBlock === BlockType.GRASS || topBlock === BlockType.STONE) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.10) {
+            // Spawn Spruce Tree
+            const treeHeight = 6 + Math.floor(rand(chunkSeed + i * 7) * 4);
+            this.spawnSpruceTree(tx, ty, tz, treeHeight, false);
+          }
+        }
+      } else if (biome === BiomeType.SWAMP) {
+        if (topBlock === BlockType.GRASS || topBlock === BlockType.DIRT) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.12) {
+            // Spawn Swamp Tree
+            const treeHeight = 4 + Math.floor(rand(chunkSeed + i * 7) * 3);
+            this.spawnSwampTree(tx, ty, tz, treeHeight, chunkSeed + i, rand);
+          }
+        }
+        // Lilypad spawning
+        if (topBlock === BlockType.WATER) {
+          if (ty === WATER_LEVEL && rand(chunkSeed + i * 5) < 0.15) {
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.LEAVES); // Lily pad!
+            }
+          }
+        }
+      } else if (biome === BiomeType.FOREST) {
+        if (topBlock === BlockType.GRASS) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.22) {
+            // Spawn Oak Tree
+            const treeHeight = 4 + Math.floor(rand(chunkSeed + i * 7) * 3);
+            this.spawnOakTree(tx, ty, tz, treeHeight, chunkSeed + i, rand);
+          } else if (spawnRand < 0.32) {
+            // Spawn Birch Tree
+            const treeHeight = 5 + Math.floor(rand(chunkSeed + i * 7) * 3);
+            this.spawnBirchTree(tx, ty, tz, treeHeight, chunkSeed + i, rand);
+          } else if (spawnRand < 0.40) {
+            // Red flower
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.RED_FLOWER);
+            }
+          } else if (spawnRand < 0.48) {
+            // Yellow flower
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.YELLOW_FLOWER);
+            }
+          } else if (spawnRand < 0.53) {
+            // Fallen Apple
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.APPLE);
+            }
+          } else if (spawnRand < 0.58) {
+            // Wild Wheat
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.WHEAT);
+            }
+          } else if (spawnRand < 0.63) {
+            // Wild Rice
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.RICE);
+            }
+          } else if (spawnRand < 0.68) {
+            // Wild Mango
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.MANGO);
+            }
+          } else if (spawnRand < 0.72) {
+            // Wild Seeds
+            if (ty + 1 < CHUNK_HEIGHT) {
+              const seedTypes = [BlockType.APPLE_SEED, BlockType.WHEAT_SEED, BlockType.RICE_SEED, BlockType.MANGO_SEED];
+              const chosenSeed = seedTypes[Math.floor(rand(chunkSeed + i * 17) * 4)];
+              this.setBlockLocal(tx, ty + 1, tz, chosenSeed);
+            }
+          } else if (spawnRand < 0.74) {
+            // Lying Watering Can
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.WATERING_CAN);
+            }
+          }
+        }
+      } else if (biome === BiomeType.PLAINS) {
+        if (topBlock === BlockType.GRASS) {
+          const spawnRand = rand(chunkSeed + i * 3);
+          if (spawnRand < 0.03) {
+            // Occasional Oak tree
+            const treeHeight = 4 + Math.floor(rand(chunkSeed + i * 7) * 3);
+            this.spawnOakTree(tx, ty, tz, treeHeight, chunkSeed + i, rand);
+          } else if (spawnRand < 0.15) {
+            // Yellow Flower
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.YELLOW_FLOWER);
+            }
+          } else if (spawnRand < 0.27) {
+            // Red Flower
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.RED_FLOWER);
+            }
+          } else if (spawnRand < 0.32) {
+            // Fallen Apple
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.APPLE);
+            }
+          } else if (spawnRand < 0.37) {
+            // Wild Wheat
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.WHEAT);
+            }
+          } else if (spawnRand < 0.42) {
+            // Wild Rice
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.RICE);
+            }
+          } else if (spawnRand < 0.47) {
+            // Wild Mango
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.MANGO);
+            }
+          } else if (spawnRand < 0.52) {
+            // Wild Seeds
+            if (ty + 1 < CHUNK_HEIGHT) {
+              const seedTypes = [BlockType.APPLE_SEED, BlockType.WHEAT_SEED, BlockType.RICE_SEED, BlockType.MANGO_SEED];
+              const chosenSeed = seedTypes[Math.floor(rand(chunkSeed + i * 17) * 4)];
+              this.setBlockLocal(tx, ty + 1, tz, chosenSeed);
+            }
+          } else if (spawnRand < 0.54) {
+            // Lying Watering Can
+            if (ty + 1 < CHUNK_HEIGHT) {
+              this.setBlockLocal(tx, ty + 1, tz, BlockType.WATERING_CAN);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private spawnOakTree(tx: number, ty: number, tz: number, treeHeight: number, chunkSeed: number, rand: (s: number) => number): void {
+    this.setBlockLocal(tx, ty, tz, BlockType.DIRT);
+
+    // Trunk
+    for (let h = 1; h <= treeHeight; h++) {
+      if (ty + h < CHUNK_HEIGHT) {
+        this.setBlockLocal(tx, ty + h, tz, BlockType.WOOD);
+      }
+    }
+
+    // Leaves canopy
+    const canopyBase = ty + treeHeight - 2;
+    for (let ly = canopyBase; ly <= canopyBase + 3; ly++) {
+      if (ly >= CHUNK_HEIGHT) continue;
+      
+      const isTopLayer = ly === canopyBase + 3;
+      const radius = isTopLayer ? 1 : 2;
+
+      for (let lx = tx - radius; lx <= tx + radius; lx++) {
+        for (let lz = tz - radius; lz <= tz + radius; lz++) {
+          if (radius === 2 && Math.abs(lx - tx) === 2 && Math.abs(lz - tz) === 2) {
+            if (rand(chunkSeed + lx + lz) > 0.5) continue;
+          }
+          if (lx === tx && lz === tz && ly <= ty + treeHeight) continue;
+          
+          if (this.getBlockLocal(lx, ly, lz) === BlockType.AIR) {
+            this.setBlockLocal(lx, ly, lz, BlockType.LEAVES);
+          }
+        }
+      }
+    }
+  }
+
+  private spawnBirchTree(tx: number, ty: number, tz: number, treeHeight: number, chunkSeed: number, rand: (s: number) => number): void {
+    this.setBlockLocal(tx, ty, tz, BlockType.DIRT);
+
+    // Trunk
+    for (let h = 1; h <= treeHeight; h++) {
+      if (ty + h < CHUNK_HEIGHT) {
+        this.setBlockLocal(tx, ty + h, tz, BlockType.BIRCH_WOOD);
+      }
+    }
+
+    // Leaves canopy
+    const canopyBase = ty + treeHeight - 2;
+    for (let ly = canopyBase; ly <= canopyBase + 3; ly++) {
+      if (ly >= CHUNK_HEIGHT) continue;
+      
+      const isTopLayer = ly === canopyBase + 3;
+      const radius = isTopLayer ? 1 : 2;
+
+      for (let lx = tx - radius; lx <= tx + radius; lx++) {
+        for (let lz = tz - radius; lz <= tz + radius; lz++) {
+          if (radius === 2 && Math.abs(lx - tx) === 2 && Math.abs(lz - tz) === 2) {
+            if (rand(chunkSeed + lx + lz) > 0.5) continue;
+          }
+          if (lx === tx && lz === tz && ly <= ty + treeHeight) continue;
+          
+          if (this.getBlockLocal(lx, ly, lz) === BlockType.AIR) {
+            this.setBlockLocal(lx, ly, lz, BlockType.BIRCH_LEAVES);
+          }
+        }
+      }
+    }
+  }
+
+  private spawnSpruceTree(tx: number, ty: number, tz: number, treeHeight: number, isSnowy: boolean): void {
+    this.setBlockLocal(tx, ty, tz, BlockType.DIRT);
+
+    // Trunk
+    for (let h = 1; h <= treeHeight; h++) {
+      if (ty + h < CHUNK_HEIGHT) {
+        this.setBlockLocal(tx, ty + h, tz, BlockType.SPRUCE_WOOD);
+      }
+    }
+
+    // Spruce Pine leaves (cone shape)
+    for (let h = 2; h <= treeHeight + 1; h++) {
+      const ly = ty + h;
+      if (ly >= CHUNK_HEIGHT) continue;
+
+      const progress = h / treeHeight;
+      let radius = 2;
+      if (progress > 0.8) {
+        radius = 0;
+      } else if (progress > 0.5 || h % 2 === 0) {
+        radius = 1;
+      }
+
+      for (let lx = tx - radius; lx <= tx + radius; lx++) {
+        for (let lz = tz - radius; lz <= tz + radius; lz++) {
+          if (radius === 2 && Math.abs(lx - tx) === 2 && Math.abs(lz - tz) === 2) continue;
+          
+          if (lx === tx && lz === tz && ly <= ty + treeHeight) continue;
+
+          if (this.getBlockLocal(lx, ly, lz) === BlockType.AIR) {
+            this.setBlockLocal(lx, ly, lz, BlockType.SPRUCE_LEAVES);
+            if (isSnowy && ly + 1 < CHUNK_HEIGHT && this.getBlockLocal(lx, ly + 1, lz) === BlockType.AIR) {
+              this.setBlockLocal(lx, ly + 1, lz, BlockType.SNOW);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private spawnSwampTree(tx: number, ty: number, tz: number, treeHeight: number, chunkSeed: number, rand: (s: number) => number): void {
+    this.setBlockLocal(tx, ty, tz, BlockType.DIRT);
+
+    // Trunk
+    for (let h = 1; h <= treeHeight; h++) {
+      if (ty + h < CHUNK_HEIGHT) {
+        this.setBlockLocal(tx, ty + h, tz, BlockType.WOOD);
+      }
+    }
+
+    // Leaves canopy with drooping vines
+    const canopyBase = ty + treeHeight - 1;
+    for (let ly = canopyBase - 1; ly <= canopyBase + 2; ly++) {
+      if (ly >= CHUNK_HEIGHT) continue;
+      
+      const isDroopLayer = ly === canopyBase - 1;
+      const radius = ly === canopyBase + 2 ? 1 : 2;
+
+      for (let lx = tx - radius; lx <= tx + radius; lx++) {
+        for (let lz = tz - radius; lz <= tz + radius; lz++) {
+          if (radius === 2 && Math.abs(lx - tx) === 2 && Math.abs(lz - tz) === 2) {
+            if (isDroopLayer || rand(chunkSeed + lx + lz) > 0.4) continue;
+          }
+          if (lx === tx && lz === tz && ly <= ty + treeHeight) continue;
+
+          if (this.getBlockLocal(lx, ly, lz) === BlockType.AIR) {
+            this.setBlockLocal(lx, ly, lz, BlockType.LEAVES);
           }
         }
       }
@@ -257,6 +644,20 @@ export class Chunk {
                        (Math.abs(wz - 150) <= 2 && wx >= 120 && wx <= 180);
         if (isRoad) {
           this.setBlockLocal(lx, groundY, lz, BlockType.SAND); // Sand pathway
+          
+          // Spawn Village Streetlights (wood pole, candle light)
+          if (wx === 150 && (wz === 125 || wz === 138 || wz === 162 || wz === 175)) {
+            for (let h = 1; h <= 4; h++) {
+              this.setBlockLocal(lx, groundY + h, lz, BlockType.WOOD);
+            }
+            this.setBlockLocal(lx, groundY + 5, lz, BlockType.CANDLE);
+          }
+          if (wz === 150 && (wx === 125 || wx === 138 || wx === 162 || wx === 175)) {
+            for (let h = 1; h <= 4; h++) {
+              this.setBlockLocal(lx, groundY + h, lz, BlockType.WOOD);
+            }
+            this.setBlockLocal(lx, groundY + 5, lz, BlockType.CANDLE);
+          }
           continue;
         }
 
@@ -282,6 +683,53 @@ export class Chunk {
         // 4. Crop Farms (Soil = sand, water channel in center, crops = leaves on sides, wood fences on border)
         this.buildCropFarmLocal(lx, lz, wx, wz, 142, 122, groundY);
         this.buildCropFarmLocal(lx, lz, wx, wz, 142, 170, groundY);
+
+        // 5. Chief's House (Stone and spruce wood luxury villa: X = 115, Z = 145)
+        this.buildChiefHouseLocal(lx, lz, wx, wz, 115, 145, groundY);
+      }
+    }
+  }
+
+  private buildChiefHouseLocal(lx: number, lz: number, wx: number, wz: number, hx: number, hz: number, groundY: number): void {
+    if (wx >= hx && wx < hx + 9 && wz >= hz && wz < hz + 9) {
+      // Walls & Interior
+      for (let y = groundY + 1; y <= groundY + 6; y++) {
+        const isWall = (wx === hx || wx === hx + 8 || wz === hz || wz === hz + 8);
+        if (isWall) {
+          let block: BlockType = BlockType.STONE;
+          const isWindow = (y === groundY + 2 || y === groundY + 3) && 
+                           (((wx === hx + 2 || wx === hx + 6) && (wz === hz || wz === hz + 8)) ||
+                            ((wz === hz + 2 || wz === hz + 6) && (wx === hx || wx === hx + 8)));
+          if (isWindow) {
+            block = BlockType.GLASS;
+          }
+          
+          const isDoor = (wx === hx + 4) && (wz === hz + 8) && (y === groundY + 1 || y === groundY + 2);
+          if (isDoor) {
+            block = BlockType.AIR;
+          }
+
+          this.setBlockLocal(lx, y, lz, block);
+        } else {
+          // Inside floor and bed decoration
+          if (y === groundY + 1) {
+            const isBed = (wx === hx + 2 || wx === hx + 3) && (wz === hz + 2);
+            this.setBlockLocal(lx, y, lz, isBed ? BlockType.RED_FLOWER : BlockType.AIR);
+          } else {
+            this.setBlockLocal(lx, y, lz, BlockType.AIR);
+          }
+        }
+      }
+      // Roof (Pyramid structure made of spruce wood)
+      for (let ry = 0; ry < 5; ry++) {
+        const borderX = wx >= hx + ry && wx <= hx + 8 - ry;
+        const borderZ = wz >= hz + ry && wz <= hz + 8 - ry;
+        if (borderX && borderZ) {
+          const isRoofEdge = (wx === hx + ry || wx === hx + 8 - ry || wz === hz + ry || wz === hz + 8 - ry);
+          if (isRoofEdge) {
+            this.setBlockLocal(lx, groundY + 6 + ry, lz, BlockType.SPRUCE_WOOD);
+          }
+        }
       }
     }
   }
@@ -518,8 +966,14 @@ export class Chunk {
                 let cy = vert.pos[1];
                 let cz = vert.pos[2];
 
-                // If block is a Candle or a Torch, render it as a thin central rod stick
-                if (blockId === BlockType.CANDLE || blockId === BlockType.TORCH) {
+                // If block is a Candle, Torch, Flower or Dead Bush, render it as a thin central rod stick
+                if (
+                  blockId === BlockType.CANDLE || 
+                  blockId === BlockType.TORCH || 
+                  blockId === BlockType.RED_FLOWER || 
+                  blockId === BlockType.YELLOW_FLOWER || 
+                  blockId === BlockType.DEAD_BUSH
+                ) {
                   cx = 0.43 + cx * 0.14; // center X, width 0.14
                   cz = 0.43 + cz * 0.14; // center Z, width 0.14
                   cy = cy * 0.65;        // stick height 0.65
@@ -615,6 +1069,28 @@ export class Chunk {
           this.setBlockLocal(lx, ly, lz, BlockType.DIRT);
         }
 
+        // Modern City Concrete Roads (X = -150 or Z = -150)
+        const isCityRoad = (Math.abs(wx - (-150)) <= 2 && wz >= -200 && wz <= -100) ||
+                           (Math.abs(wz - (-150)) <= 2 && wx >= -200 && wx <= -100);
+        if (isCityRoad) {
+          this.setBlockLocal(lx, groundY, lz, BlockType.STONE); // stone street surface
+          
+          // Spawn Modern Streetlights along the road
+          if (wx === -150 && (wz === -115 || wz === -135 || wz === -155 || wz === -175)) {
+            for (let h = 1; h <= 5; h++) {
+              this.setBlockLocal(lx, groundY + h, lz, BlockType.STONE);
+            }
+            this.setBlockLocal(lx, groundY + 6, lz, BlockType.GLASS);
+          }
+          if (wz === -150 && (wx === -115 || wx === -135 || wx === -155 || wx === -175)) {
+            for (let h = 1; h <= 5; h++) {
+              this.setBlockLocal(lx, groundY + h, lz, BlockType.STONE);
+            }
+            this.setBlockLocal(lx, groundY + 6, lz, BlockType.GLASS);
+          }
+          continue;
+        }
+
         // Build Skyscraper 1 (Brick skyscraper: X = -135, Z = -135, size 8x8, Y height 54)
         this.buildSkyscraperLocal(lx, lz, wx, wz, -135, -135, 8, 20, BlockType.BRICK, groundY);
 
@@ -623,6 +1099,9 @@ export class Chunk {
 
         // Build Skyscraper 3 (Glass skyscraper: X = -165, Z = -135, size 8x8, Y height 48)
         this.buildSkyscraperLocal(lx, lz, wx, wz, -165, -135, 8, 16, BlockType.STONE, groundY);
+
+        // Build Skyscraper 4 (Diamond Luxury skyscraper: X = -165, Z = -165, size 8x8, Y height 73)
+        this.buildSkyscraperLocal(lx, lz, wx, wz, -165, -165, 8, 38, BlockType.DIAMOND, groundY);
 
         // Build the Mega Mall (Stone/Glass structure: X = -168, Z = -168, size 14x14, Y height 10)
         this.buildMallLocal(lx, lz, wx, wz, -168, -168, 14, 10, groundY);

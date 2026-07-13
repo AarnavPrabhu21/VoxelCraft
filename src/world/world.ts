@@ -6,7 +6,7 @@ import { ImprovedNoise } from '../utils/noise';
 export class World {
   private chunks = new Map<string, Chunk>();
   public seed: number;
-  private noise: ImprovedNoise;
+  public noise: ImprovedNoise;
   private scene: THREE.Scene;
 
   // Materials
@@ -27,6 +27,7 @@ export class World {
   private torchLights = new Map<string, THREE.PointLight>();
   
   // Global persistent block changes
+  public onBlockChanged?: (x: number, y: number, z: number, type: BlockType) => void;
   public modifiedBlocks = new Map<string, BlockType>();
 
   constructor(scene: THREE.Scene, seed: number = Math.random() * 10000) {
@@ -63,7 +64,7 @@ export class World {
     //   City zone:    cx -14..-7,cz -14..-7 (X: -224..-112, Z: -224..-112)
 
     const ranges: [number, number, number, number][] = [
-      [-2, 4, -2, 2],     // Spawn home area
+      [-4, 4, -3, 3],     // Spawn home area (Expanded to cover Hospital and Police)
       [7, 12, 7, 12],     // Village
       [-7, 0, 0, 7],      // Zombie zone
       [-14, -7, -14, -7], // Modern city
@@ -86,6 +87,8 @@ export class World {
 
     // 2. Build pre-made structures (house, car, pond, village, city features)
     this.buildSpawnStructures();
+    this.buildHospital();
+    this.buildPoliceStation();
 
     // 3. Compile WebGL meshes for all zones
     for (const [x0, x1, z0, z1] of ranges) {
@@ -140,6 +143,14 @@ export class World {
     for (let x = -18; x <= 18; x++) {
       for (let z = -18; z <= 18; z++) {
         this.setBlock(x, houseY, z, BlockType.STONE);
+        
+        // Fill downwards to avoid floating
+        let fillY = houseY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.STONE);
+          fillY--;
+        }
+
         for (let y = houseY + 1; y <= houseY + 13; y++) {
           this.setBlock(x, y, z, BlockType.AIR);
         }
@@ -150,6 +161,14 @@ export class World {
     for (let x = -22; x <= -16; x++) {
       for (let z = -6; z <= 6; z++) {
         this.setBlock(x, houseY, z, BlockType.STONE);
+        
+        // Fill downwards to avoid floating
+        let fillY = houseY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.STONE);
+          fillY--;
+        }
+
         for (let y = houseY + 1; y <= houseY + 4; y++) {
           this.setBlock(x, y, z, BlockType.AIR);
         }
@@ -448,6 +467,13 @@ export class World {
             this.setBlock(x, houseY + 1, z, BlockType.WATER);
           }
         }
+        
+        // Fill downwards
+        let fillY = isBorder ? houseY : houseY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.DIRT);
+          fillY--;
+        }
       }
     }
 
@@ -485,8 +511,14 @@ export class World {
     // A. Clear village area (X = 40 to 70, Z = -14 to 14)
     for (let x = 40; x <= 70; x++) {
       for (let z = -14; z <= 14; z++) {
-        // Flatten ground to villageY (Grass)
+        // Flatten ground to villageY (Grass) and fill downwards to avoid floating
         this.setBlock(x, villageY, z, BlockType.GRASS);
+        let fillY = villageY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.DIRT);
+          fillY--;
+        }
+
         for (let y = villageY + 1; y <= villageY + 7; y++) {
           this.setBlock(x, y, z, BlockType.AIR);
         }
@@ -676,7 +708,7 @@ export class World {
     return BLOCKS[block]?.solid ?? false;
   }
 
-  public setBlock(x: number, y: number, z: number, type: BlockType, isFlow: boolean = false): void {
+  public setBlock(x: number, y: number, z: number, type: BlockType, isFlow: boolean = false, isRemote: boolean = false): void {
     if (y < 0 || y >= CHUNK_HEIGHT) return;
 
     const key = `${x},${y},${z}`;
@@ -750,6 +782,11 @@ export class World {
           this.activeWater.push({ x: n.x, y: n.y, z: n.z, level: 5 });
         }
       }
+    }
+
+    // Fire multiplayer sync callback
+    if (this.onBlockChanged && !isFlow && !isRemote) {
+      this.onBlockChanged(x, y, z, type);
     }
   }
 
@@ -1057,6 +1094,155 @@ export class World {
     }
 
     this.activeWater = nextQueue;
+  }
+
+  // Pre-build a beautiful Hospital at offset (-60, -30)
+  private buildHospital(): void {
+    let hospitalY = 63;
+    while (hospitalY > 0 && !this.isSolid(-60, hospitalY, -30)) {
+      hospitalY--;
+    }
+    if (hospitalY < 16) hospitalY = 32;
+
+    const hx = -60;
+    const hz = -30;
+
+    // 1. Clear 11x11 area and fill downwards
+    for (let x = hx - 5; x <= hx + 5; x++) {
+      for (let z = hz - 5; z <= hz + 5; z++) {
+        this.setBlock(x, hospitalY, z, BlockType.SNOW);
+        
+        let fillY = hospitalY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.STONE);
+          fillY--;
+        }
+
+        for (let y = hospitalY + 1; y <= hospitalY + 7; y++) {
+          this.setBlock(x, y, z, BlockType.AIR);
+        }
+      }
+    }
+
+    // 2. Build walls (height 5) using SNOW (white)
+    for (let y = hospitalY + 1; y <= hospitalY + 5; y++) {
+      for (let x = hx - 4; x <= hx + 4; x++) {
+        for (let z = hz - 4; z <= hz + 4; z++) {
+          const isWall = (x === hx - 4 || x === hx + 4 || z === hz - 4 || z === hz + 4);
+          if (isWall) {
+            const isDoor = (x === hx + 4 && (z === hz || z === hz + 1) && y <= hospitalY + 2);
+            const isWindow = (y === hospitalY + 3) && ((x % 3 === 0) || (z % 3 === 0)) && !isDoor;
+            
+            if (isDoor) {
+              this.setBlock(x, y, z, BlockType.AIR);
+            } else if (isWindow) {
+              this.setBlock(x, y, z, BlockType.GLASS);
+            } else {
+              this.setBlock(x, y, z, BlockType.SNOW);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Flat roof
+    for (let x = hx - 4; x <= hx + 4; x++) {
+      for (let z = hz - 4; z <= hz + 4; z++) {
+        this.setBlock(x, hospitalY + 5, z, BlockType.SNOW);
+      }
+    }
+
+    // 4. Red Cross sign on the Front wall (facing East)
+    const fx = hx + 4;
+    this.setBlock(fx + 1, hospitalY + 3, hz, BlockType.BRICK);
+    this.setBlock(fx + 1, hospitalY + 3, hz - 1, BlockType.BRICK);
+    this.setBlock(fx + 1, hospitalY + 3, hz + 1, BlockType.BRICK);
+    this.setBlock(fx + 1, hospitalY + 2, hz, BlockType.BRICK);
+    this.setBlock(fx + 1, hospitalY + 4, hz, BlockType.BRICK);
+
+    // 5. Medical Beds inside
+    this.setBlock(hx - 2, hospitalY + 1, hz - 2, BlockType.SNOW);
+    this.setBlock(hx - 2, hospitalY + 1, hz - 3, BlockType.BRICK);
+    
+    this.setBlock(hx - 2, hospitalY + 1, hz + 2, BlockType.SNOW);
+    this.setBlock(hx - 2, hospitalY + 1, hz + 1, BlockType.BRICK);
+
+    this.setBlock(hx + 2, hospitalY + 1, hz - 2, BlockType.CANDLE);
+    this.setBlock(hx + 2, hospitalY + 1, hz + 2, BlockType.CANDLE);
+  }
+
+  // Pre-build a majestic Police Station at offset (-60, 30)
+  private buildPoliceStation(): void {
+    let policeY = 63;
+    while (policeY > 0 && !this.isSolid(-60, policeY, 30)) {
+      policeY--;
+    }
+    if (policeY < 16) policeY = 32;
+
+    const px = -60;
+    const pz = 30;
+
+    // 1. Clear 11x11 area and fill downwards
+    for (let x = px - 5; x <= px + 5; x++) {
+      for (let z = pz - 5; z <= pz + 5; z++) {
+        this.setBlock(x, policeY, z, BlockType.STONE);
+        
+        let fillY = policeY - 1;
+        while (fillY > 0 && !this.isSolid(x, fillY, z)) {
+          this.setBlock(x, fillY, z, BlockType.STONE);
+          fillY--;
+        }
+
+        for (let y = policeY + 1; y <= policeY + 7; y++) {
+          this.setBlock(x, y, z, BlockType.AIR);
+        }
+      }
+    }
+
+    // 2. Build walls (height 5) using STONE (gray) and DIAMOND (blue)
+    for (let y = policeY + 1; y <= policeY + 5; y++) {
+      for (let x = px - 4; x <= px + 4; x++) {
+        for (let z = pz - 4; z <= pz + 4; z++) {
+          const isWall = (x === px - 4 || x === px + 4 || z === pz - 4 || z === pz + 4);
+          if (isWall) {
+            const isDoor = (x === px + 4 && (z === pz || z === pz + 1) && y <= policeY + 2);
+            const isWindow = (y === policeY + 3) && ((x % 3 === 0) || (z % 3 === 0)) && !isDoor;
+            const isBlueBand = (y === policeY + 2) && !isDoor;
+
+            if (isDoor) {
+              this.setBlock(x, y, z, BlockType.AIR);
+            } else if (isWindow) {
+              this.setBlock(x, y, z, BlockType.GLASS);
+            } else if (isBlueBand) {
+              this.setBlock(x, y, z, BlockType.DIAMOND);
+            } else {
+              this.setBlock(x, y, z, BlockType.STONE);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Flat roof
+    for (let x = px - 4; x <= px + 4; x++) {
+      for (let z = pz - 4; z <= pz + 4; z++) {
+        this.setBlock(x, policeY + 5, z, BlockType.STONE);
+      }
+    }
+
+    // 4. Blue beacon alarm siren tower on top center
+    this.setBlock(px, policeY + 6, pz, BlockType.DIAMOND);
+    this.setBlock(px, policeY + 7, pz, BlockType.TORCH);
+
+    // 5. Jail cells inside (Security Glass pane dividers)
+    for (let y = policeY + 1; y <= policeY + 4; y++) {
+      this.setBlock(px - 1, y, pz - 2, BlockType.GLASS);
+      this.setBlock(px - 2, y, pz - 2, BlockType.GLASS);
+    }
+    this.setBlock(px - 3, policeY + 1, pz - 3, BlockType.WOOD);
+
+    this.setBlock(px + 2, policeY + 1, pz - 2, BlockType.CANDLE);
+    this.setBlock(px + 2, policeY + 1, pz + 2, BlockType.CANDLE);
   }
 
   // Clean up all resources

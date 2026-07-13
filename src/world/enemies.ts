@@ -460,3 +460,153 @@ export class FlyingVillain {
     this.mesh.position.copy(this.position);
   }
 }
+
+export class Spider extends Zombie {
+  public tier = 'spider';
+  public spiderLegs: THREE.Group[] = [];
+  protected legSwingTimer = 0;
+  protected scaleFactor = 1.0;
+
+  constructor(isSmall = false) {
+    super();
+    
+    // Clear zombie meshes
+    while (this.mesh.children.length > 0) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
+    
+    // Create dummy parts to avoid crashes in super update if called
+    this.leftLeg = new THREE.Group();
+    this.rightLeg = new THREE.Group();
+    this.leftArm = new THREE.Group();
+    this.rightArm = new THREE.Group();
+    this.fireMesh = new THREE.Mesh(); // dummy
+
+    this.scaleFactor = isSmall ? 0.65 : 1.35;
+    this.width = isSmall ? 0.7 : 1.4;
+    this.height = isSmall ? 0.5 : 0.9;
+    this.maxHealth = isSmall ? 15 : 35;
+    this.health = this.maxHealth;
+    this.speed = isSmall ? 3.8 : 2.5; // Small spiders are very fast!
+    this.attackDamage = isSmall ? 3 : 6;
+
+    this.buildSpiderMesh();
+  }
+
+  private buildSpiderMesh(): void {
+    const blackMat = new THREE.MeshLambertMaterial({ color: 0x1c1917 }); // dark stone grey/black
+    const redMat = new THREE.MeshBasicMaterial({ color: 0xef4444 }); // red glowing eyes
+
+    // 1. Center Body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.38 * this.scaleFactor, 0.3 * this.scaleFactor, 0.38 * this.scaleFactor), blackMat);
+    body.position.y = 0.25 * this.scaleFactor;
+    this.mesh.add(body);
+
+    // 2. Abdomen (back segment)
+    const abdomen = new THREE.Mesh(new THREE.BoxGeometry(0.55 * this.scaleFactor, 0.42 * this.scaleFactor, 0.65 * this.scaleFactor), blackMat);
+    abdomen.position.set(0, 0.32 * this.scaleFactor, -0.42 * this.scaleFactor);
+    this.mesh.add(abdomen);
+
+    // 3. Head (front segment)
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3 * this.scaleFactor, 0.26 * this.scaleFactor, 0.3 * this.scaleFactor), blackMat);
+    head.position.set(0, 0.28 * this.scaleFactor, 0.28 * this.scaleFactor);
+    this.mesh.add(head);
+
+    // 4. Tiny glowing red eyes (4 eyes: 2 middle, 2 outer)
+    const eyeGeo = new THREE.BoxGeometry(0.04 * this.scaleFactor, 0.04 * this.scaleFactor, 0.02 * this.scaleFactor);
+    const eye1 = new THREE.Mesh(eyeGeo, redMat); eye1.position.set(-0.08 * this.scaleFactor, 0.04 * this.scaleFactor, 0.152 * this.scaleFactor); head.add(eye1);
+    const eye2 = new THREE.Mesh(eyeGeo, redMat); eye2.position.set(0.08 * this.scaleFactor, 0.04 * this.scaleFactor, 0.152 * this.scaleFactor); head.add(eye2);
+    const eye3 = new THREE.Mesh(eyeGeo, redMat); eye3.position.set(-0.03 * this.scaleFactor, 0.05 * this.scaleFactor, 0.152 * this.scaleFactor); head.add(eye3);
+    const eye4 = new THREE.Mesh(eyeGeo, redMat); eye4.position.set(0.03 * this.scaleFactor, 0.05 * this.scaleFactor, 0.152 * this.scaleFactor); head.add(eye4);
+
+    // 5. Build 8 Legs
+    const legLength = 0.55 * this.scaleFactor;
+    const legThickness = 0.05 * this.scaleFactor;
+    const legGeo = new THREE.BoxGeometry(legLength, legThickness, legThickness);
+
+    for (let i = 0; i < 8; i++) {
+      const isLeft = i < 4;
+      const legIndex = i % 4; // 0 to 3 front-to-back
+
+      const legPivot = new THREE.Group();
+      // Position pivots on the sides of the center body
+      const sideSign = isLeft ? -1 : 1;
+      legPivot.position.set(sideSign * 0.18 * this.scaleFactor, 0.22 * this.scaleFactor, (0.15 - legIndex * 0.12) * this.scaleFactor);
+
+      // Create the main leg mesh
+      const legMesh = new THREE.Mesh(legGeo, blackMat);
+      // Offset mesh so it rotates around the pivot connection
+      legMesh.position.x = sideSign * (legLength / 2);
+      // Angle the leg slightly down
+      legMesh.rotation.z = sideSign * (-Math.PI / 8);
+
+      legPivot.add(legMesh);
+      
+      // Initial horizontal spreading
+      const spreadAngles = [Math.PI / 4, Math.PI / 12, -Math.PI / 12, -Math.PI / 4];
+      legPivot.rotation.y = sideSign * spreadAngles[legIndex];
+
+      this.mesh.add(legPivot);
+      this.spiderLegs.push(legPivot);
+    }
+  }
+
+  public override update(
+    dt: number,
+    playerPos: THREE.Vector3,
+    world: World,
+    villagersList: any[],
+    onPlayerHit: (damage: number, knockback: THREE.Vector3) => void
+  ): void {
+    if (this.isDead) return;
+
+    // Call super.update to handle movement, AABB physics, gravity, and player hits
+    super.update(dt, playerPos, world, villagersList, onPlayerHit);
+
+    // Custom Spider leg wiggle animation
+    const speedSq = this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z;
+    const isMoving = speedSq > 0.05;
+
+    if (isMoving) {
+      this.legSwingTimer += dt * 18.0;
+      this.spiderLegs.forEach((leg, idx) => {
+        const sideFactor = idx < 4 ? 1 : -1;
+        const phaseOffset = (idx % 4) * (Math.PI / 2.5);
+        // Wiggle leg back and forth (Y rotation) and up/down (Z rotation)
+        leg.rotation.y = Math.sin(this.legSwingTimer + phaseOffset) * 0.03 * sideFactor;
+        leg.rotation.z = Math.sin(this.legSwingTimer + phaseOffset) * 0.15 * sideFactor;
+      });
+
+      // Spiders jump/climb over walls easily!
+      // If we are moving and hit a block, or randomly, do a pounce jump
+      if (this.isGrounded && Math.random() < 0.015) {
+        this.velocity.y = 8.5; // Jump pounce
+        this.isGrounded = false;
+        audio.playPunchSound();
+      }
+    } else {
+      // Return to base stance
+      this.spiderLegs.forEach((leg, idx) => {
+        const sideSign = idx < 4 ? -1 : 1;
+        const legIndex = idx % 4;
+        const spreadAngles = [Math.PI / 4, Math.PI / 12, -Math.PI / 12, -Math.PI / 4];
+        leg.rotation.y = sideSign * spreadAngles[legIndex];
+        leg.rotation.z = 0;
+      });
+    }
+  }
+}
+
+export class SmallSpider extends Spider {
+  public override tier = 'small_spider';
+  constructor() {
+    super(true);
+  }
+}
+
+export class BigSpider extends Spider {
+  public override tier = 'big_spider';
+  constructor() {
+    super(false);
+  }
+}

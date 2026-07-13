@@ -169,9 +169,8 @@ export class LoginUI {
     el.id = 'user-chip';
     el.style.cssText = `
       position: fixed;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
+      bottom: 20px;
+      right: 20px;
       z-index: 8000;
       display: none;
       align-items: center;

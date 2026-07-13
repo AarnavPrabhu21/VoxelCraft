@@ -29,7 +29,40 @@ export const BlockType = {
   GRENADE: 25,
   TIME_BOMB: 26,
   MASTER_WEAPON: 27,
-  AXE: 28
+  AXE: 28,
+  // Minecraft Engine Block types
+  CACTUS: 29,
+  SNOW: 30,
+  ICE: 31,
+  SNOWY_GRASS: 32,
+  SPRUCE_WOOD: 33,
+  SPRUCE_LEAVES: 34,
+  RED_FLOWER: 35,
+  YELLOW_FLOWER: 36,
+  DEAD_BUSH: 37,
+  BIRCH_WOOD: 38,
+  BIRCH_LEAVES: 39,
+  APPLE: 40,
+  APPLE_SEED: 41,
+  WHEAT_SEED: 42,
+  RICE_SEED: 43,
+  MANGO_SEED: 44,
+  WHEAT: 45,
+  RICE: 46,
+  MANGO: 47,
+  CROP_SPROUT: 48,
+  CROP_GROWING: 49,
+  SPAWN_DOG: 50,
+  SPAWN_CAT: 51,
+  SPAWN_HORSE: 52,
+  SPAWN_UNICORN: 53,
+  SPAWN_BUFFALO: 54,
+  SPAWN_DONKEY: 55,
+  SPAWN_RAT: 56,
+  WATERING_CAN: 57,
+  SNIPER: 58,
+  DETONATOR: 59,
+  MOBILE_PHONE: 60
 } as const;
 
 export type BlockType = typeof BlockType[keyof typeof BlockType];
@@ -253,6 +286,230 @@ export const BLOCKS: Record<BlockType, BlockConfig> = {
     solid: false,
     transparent: true,
     textures: { top: 5, bottom: 5, left: 5, right: 5, front: 5, back: 5 }
+  },
+  [BlockType.CACTUS]: {
+    id: BlockType.CACTUS,
+    name: 'Cactus',
+    solid: true,
+    transparent: true,
+    textures: { top: 24, bottom: 24, left: 25, right: 25, front: 25, back: 25 }
+  },
+  [BlockType.SNOW]: {
+    id: BlockType.SNOW,
+    name: 'Snow Block',
+    solid: true,
+    transparent: false,
+    textures: { top: 26, bottom: 26, left: 26, right: 26, front: 26, back: 26 }
+  },
+  [BlockType.ICE]: {
+    id: BlockType.ICE,
+    name: 'Ice',
+    solid: true,
+    transparent: true,
+    textures: { top: 27, bottom: 27, left: 27, right: 27, front: 27, back: 27 }
+  },
+  [BlockType.SNOWY_GRASS]: {
+    id: BlockType.SNOWY_GRASS,
+    name: 'Snowy Grass',
+    solid: true,
+    transparent: false,
+    textures: { top: 26, bottom: 2, left: 28, right: 28, front: 28, back: 28 }
+  },
+  [BlockType.SPRUCE_WOOD]: {
+    id: BlockType.SPRUCE_WOOD,
+    name: 'Spruce Wood',
+    solid: true,
+    transparent: false,
+    textures: { top: 30, bottom: 30, left: 29, right: 29, front: 29, back: 29 }
+  },
+  [BlockType.SPRUCE_LEAVES]: {
+    id: BlockType.SPRUCE_LEAVES,
+    name: 'Spruce Leaves',
+    solid: true,
+    transparent: true,
+    textures: { top: 31, bottom: 31, left: 31, right: 31, front: 31, back: 31 }
+  },
+  [BlockType.RED_FLOWER]: {
+    id: BlockType.RED_FLOWER,
+    name: 'Red Flower',
+    solid: false,
+    transparent: true,
+    textures: { top: 32, bottom: 32, left: 32, right: 32, front: 32, back: 32 }
+  },
+  [BlockType.YELLOW_FLOWER]: {
+    id: BlockType.YELLOW_FLOWER,
+    name: 'Yellow Flower',
+    solid: false,
+    transparent: true,
+    textures: { top: 33, bottom: 33, left: 33, right: 33, front: 33, back: 33 }
+  },
+  [BlockType.DEAD_BUSH]: {
+    id: BlockType.DEAD_BUSH,
+    name: 'Dead Bush',
+    solid: false,
+    transparent: true,
+    textures: { top: 34, bottom: 34, left: 34, right: 34, front: 34, back: 34 }
+  },
+  [BlockType.BIRCH_WOOD]: {
+    id: BlockType.BIRCH_WOOD,
+    name: 'Birch Wood',
+    solid: true,
+    transparent: false,
+    textures: { top: 36, bottom: 36, left: 35, right: 35, front: 35, back: 35 }
+  },
+  [BlockType.BIRCH_LEAVES]: {
+    id: BlockType.BIRCH_LEAVES,
+    name: 'Birch Leaves',
+    solid: true,
+    transparent: true,
+    textures: { top: 37, bottom: 37, left: 37, right: 37, front: 37, back: 37 }
+  },
+  [BlockType.APPLE]: {
+    id: BlockType.APPLE,
+    name: 'Apple 🍎',
+    solid: false,
+    transparent: true,
+    textures: { top: 15, bottom: 15, left: 15, right: 15, front: 15, back: 15 }
+  },
+  [BlockType.APPLE_SEED]: {
+    id: BlockType.APPLE_SEED,
+    name: 'Apple Seed 🌱',
+    solid: false,
+    transparent: true,
+    textures: { top: 22, bottom: 22, left: 22, right: 22, front: 22, back: 22 }
+  },
+  [BlockType.WHEAT_SEED]: {
+    id: BlockType.WHEAT_SEED,
+    name: 'Wheat Seed 🌾',
+    solid: false,
+    transparent: true,
+    textures: { top: 23, bottom: 23, left: 23, right: 23, front: 23, back: 23 }
+  },
+  [BlockType.RICE_SEED]: {
+    id: BlockType.RICE_SEED,
+    name: 'Rice Seed 🍚',
+    solid: false,
+    transparent: true,
+    textures: { top: 24, bottom: 24, left: 24, right: 24, front: 24, back: 24 }
+  },
+  [BlockType.MANGO_SEED]: {
+    id: BlockType.MANGO_SEED,
+    name: 'Mango Seed 🥭',
+    solid: false,
+    transparent: true,
+    textures: { top: 25, bottom: 25, left: 25, right: 25, front: 25, back: 25 }
+  },
+  [BlockType.WHEAT]: {
+    id: BlockType.WHEAT,
+    name: 'Wheat Crop 🌾',
+    solid: false,
+    transparent: true,
+    textures: { top: 26, bottom: 26, left: 26, right: 26, front: 26, back: 26 }
+  },
+  [BlockType.RICE]: {
+    id: BlockType.RICE,
+    name: 'Rice Crop 🍚',
+    solid: false,
+    transparent: true,
+    textures: { top: 27, bottom: 27, left: 27, right: 27, front: 27, back: 27 }
+  },
+  [BlockType.MANGO]: {
+    id: BlockType.MANGO,
+    name: 'Mango Crop 🥭',
+    solid: false,
+    transparent: true,
+    textures: { top: 28, bottom: 28, left: 28, right: 28, front: 28, back: 28 }
+  },
+  [BlockType.CROP_SPROUT]: {
+    id: BlockType.CROP_SPROUT,
+    name: 'Crop Sprout 🌱',
+    solid: false,
+    transparent: true,
+    textures: { top: 29, bottom: 29, left: 29, right: 29, front: 29, back: 29 }
+  },
+  [BlockType.CROP_GROWING]: {
+    id: BlockType.CROP_GROWING,
+    name: 'Crop Growing 🌿',
+    solid: false,
+    transparent: true,
+    textures: { top: 30, bottom: 30, left: 30, right: 30, front: 30, back: 30 }
+  },
+  [BlockType.WATERING_CAN]: {
+    id: BlockType.WATERING_CAN,
+    name: 'Watering Can 💧',
+    solid: false,
+    transparent: true,
+    textures: { top: 31, bottom: 31, left: 31, right: 31, front: 31, back: 31 }
+  },
+  [BlockType.SPAWN_DOG]: {
+    id: BlockType.SPAWN_DOG,
+    name: 'Spawn Dog 🐶',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_CAT]: {
+    id: BlockType.SPAWN_CAT,
+    name: 'Spawn Cat 🐱',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_HORSE]: {
+    id: BlockType.SPAWN_HORSE,
+    name: 'Spawn Horse 🐴',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_UNICORN]: {
+    id: BlockType.SPAWN_UNICORN,
+    name: 'Spawn Unicorn 🦄',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_BUFFALO]: {
+    id: BlockType.SPAWN_BUFFALO,
+    name: 'Spawn Buffalo 🐃',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_DONKEY]: {
+    id: BlockType.SPAWN_DONKEY,
+    name: 'Spawn Donkey 🫏',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SPAWN_RAT]: {
+    id: BlockType.SPAWN_RAT,
+    name: 'Spawn Rat 🐭',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.SNIPER]: {
+    id: BlockType.SNIPER,
+    name: 'Sniper Rifle 🔭',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.DETONATOR]: {
+    id: BlockType.DETONATOR,
+    name: 'Detonator Remote 🕹️',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.MOBILE_PHONE]: {
+    id: BlockType.MOBILE_PHONE,
+    name: 'Mobile Phone 📱',
+    solid: false,
+    transparent: true,
+    textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
   }
 };
 
@@ -432,6 +689,22 @@ export function createTextureAtlas(): THREE.CanvasTexture {
   ctx.fillStyle = '#facc15';
   ctx.fillRect(cx + 8, cy + 3, 1, 1);
 
+  // 15. Apple (col 3, row 3 in 4x4 grid, i.e. index 15)
+  const ax = 3 * 16;
+  const ay = 3 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(ax, ay, 16, 16);
+  // Red Apple body
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(ax + 5, ay + 5, 6, 7);
+  ctx.fillRect(ax + 6, ay + 4, 4, 9);
+  // Green Leaf
+  ctx.fillStyle = '#16a34a';
+  ctx.fillRect(ax + 8, ay + 2, 2, 1);
+  // Brown Stem
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(ax + 7, ay + 3, 1, 2);
+
   // 15. Sword (col 4, row 0)
   const sx = 4 * 16;
   const sy = 0 * 16;
@@ -564,6 +837,260 @@ export function createTextureAtlas(): THREE.CanvasTexture {
   ctx.fillRect(tx + 6, ty + 2, 4, 3);
   ctx.fillStyle = '#facc15';
   ctx.fillRect(tx + 7, ty + 3, 2, 2);
+
+  // ==========================================
+  // Minecraft Engine Block Textures (Cols 4-7, Rows 2-5)
+  // ==========================================
+
+  // 24. Cactus Top (col 4, row 2)
+  drawNoiseSquare(4, 2, [46, 125, 50], 10, (c, cx, cy) => {
+    // Draw cross ridges in cactus top
+    c.fillStyle = '#1b5e20';
+    c.fillRect(cx + 7, cy + 2, 2, 12);
+    c.fillRect(cx + 2, cy + 7, 12, 2);
+    // Draw some white spots (spines)
+    c.fillStyle = '#ffffff';
+    c.fillRect(cx + 4, cy + 4, 1, 1);
+    c.fillRect(cx + 11, cy + 4, 1, 1);
+    c.fillRect(cx + 4, cy + 11, 1, 1);
+    c.fillRect(cx + 11, cy + 11, 1, 1);
+  });
+
+  // 25. Cactus Side (col 5, row 2)
+  drawNoiseSquare(5, 2, [46, 125, 50], 10, (c, cx, cy) => {
+    // Vertical dark green bands
+    c.fillStyle = '#1b5e20';
+    c.fillRect(cx + 2, cy, 2, 16);
+    c.fillRect(cx + 7, cy, 2, 16);
+    c.fillRect(cx + 12, cy, 2, 16);
+    // White spine stars
+    c.fillStyle = '#ffffff';
+    for (let y = 2; y < 16; y += 4) {
+      c.fillRect(cx + 1, cy + y, 1, 1);
+      c.fillRect(cx + 5, cy + y + 2, 1, 1);
+      c.fillRect(cx + 10, cy + y + 1, 1, 1);
+      c.fillRect(cx + 15, cy + y + 3, 1, 1);
+    }
+  });
+
+  // 26. Snow (col 6, row 2)
+  drawNoiseSquare(6, 2, [240, 248, 255], 6);
+
+  // 27. Ice (col 7, row 2)
+  // Transparent pale blue
+  ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+  ctx.fillRect(7 * 16, 2 * 16, 16, 16);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(7 * 16 + 2, 2 * 16 + 2);
+  ctx.lineTo(7 * 16 + 14, 2 * 16 + 14);
+  ctx.moveTo(7 * 16 + 10, 2 * 16 + 2);
+  ctx.lineTo(7 * 16 + 14, 2 * 16 + 6);
+  ctx.stroke();
+
+  // 28. Snowy Grass Side (col 4, row 3)
+  drawNoiseSquare(4, 3, [121, 85, 61], 15, (c, cx, cy) => {
+    // Draw snowy top hanging down
+    c.fillStyle = '#f0f8ff';
+    c.fillRect(cx, cy, 16, 5);
+    for (let i = 0; i < 16; i++) {
+      if (i % 3 === 0) c.fillRect(cx + i, cy + 5, 1, 1);
+      if (i % 5 === 0) c.fillRect(cx + i, cy + 6, 1, 1);
+    }
+  });
+
+  // 29. Spruce Wood Side (col 5, row 3)
+  drawNoiseSquare(5, 3, [62, 39, 35], 6, (c, cx, cy) => {
+    // Thick vertical bark texture
+    c.fillStyle = '#2d1510';
+    for (let x = 0; x < 16; x += 3) {
+      c.fillRect(cx + x + Math.floor(Math.sin(x) * 1.5), cy, 1, 16);
+    }
+  });
+
+  // 30. Spruce Wood Top (col 6, row 3)
+  drawNoiseSquare(6, 3, [109, 76, 65], 4, (c, cx, cy) => {
+    c.fillStyle = '#4e342e';
+    c.strokeRect(cx + 2, cy + 2, 12, 12);
+    c.strokeRect(cx + 5, cy + 5, 6, 6);
+  });
+
+  // 31. Spruce Leaves (col 7, row 3)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(7 * 16, 3 * 16, 16, 16);
+  for (let px = 0; px < 16; px++) {
+    for (let py = 0; py < 16; py++) {
+      if (Math.random() > 0.25) {
+        const noise = (Math.random() - 0.5) * 15;
+        const g = Math.min(255, Math.max(0, 50 + noise));
+        const r = Math.min(255, Math.max(0, 20 + noise * 0.5));
+        ctx.fillStyle = `rgb(${Math.floor(r)},${Math.floor(g)},30)`;
+        ctx.fillRect(7 * 16 + px, 3 * 16 + py, 1, 1);
+      }
+    }
+  }
+
+  // 32. Red Flower (col 4, row 4)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(4 * 16, 4 * 16, 16, 16);
+  // Green stem
+  ctx.fillStyle = '#2e7d32';
+  ctx.fillRect(4 * 16 + 7, 4 * 16 + 6, 2, 10);
+  ctx.fillRect(4 * 16 + 5, 4 * 16 + 10, 2, 1);
+  ctx.fillRect(4 * 16 + 9, 4 * 16 + 8, 2, 1);
+  // Red petals
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(4 * 16 + 5, 4 * 16 + 2, 6, 4);
+  ctx.fillRect(4 * 16 + 6, 4 * 16 + 1, 4, 6);
+  // Yellow center
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(4 * 16 + 7, 4 * 16 + 3, 2, 2);
+
+  // 33. Yellow Flower (col 5, row 4)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(5 * 16, 4 * 16, 16, 16);
+  // Green stem
+  ctx.fillStyle = '#2e7d32';
+  ctx.fillRect(5 * 16 + 7, 4 * 16 + 7, 2, 9);
+  // Yellow head
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(5 * 16 + 5, 4 * 16 + 3, 6, 4);
+  ctx.fillRect(5 * 16 + 6, 4 * 16 + 2, 4, 6);
+  // Brown center
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(5 * 16 + 7, 4 * 16 + 4, 2, 2);
+
+  // 34. Dead Bush (col 6, row 4)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(6 * 16, 4 * 16, 16, 16);
+  // Twigs
+  ctx.fillStyle = '#a16207';
+  // Central branch
+  ctx.fillRect(6 * 16 + 7, 4 * 16 + 8, 2, 8);
+  ctx.fillRect(6 * 16 + 5, 4 * 16 + 5, 1, 5);
+  ctx.fillRect(6 * 16 + 10, 4 * 16 + 6, 1, 4);
+  // Diagonals
+  for (let i = 0; i < 6; i++) {
+    ctx.fillRect(6 * 16 + 7 - i, 4 * 16 + 12 - i, 1, 1);
+    ctx.fillRect(6 * 16 + 8 + i, 4 * 16 + 12 - i, 1, 1);
+  }
+
+  // 35. Birch Wood Side (col 7, row 4)
+  drawNoiseSquare(7, 4, [230, 230, 230], 5, (c, cx, cy) => {
+    // Horizontal dark bark scars
+    c.fillStyle = '#3a3a3a';
+    c.fillRect(cx + 1, cy + 3, 5, 1);
+    c.fillRect(cx + 10, cy + 6, 4, 1);
+    c.fillRect(cx + 3, cy + 11, 6, 1);
+    c.fillRect(cx + 9, cy + 13, 5, 1);
+  });
+
+  // 36. Birch Wood Top (col 4, row 5)
+  drawNoiseSquare(4, 5, [210, 205, 195], 3, (c, cx, cy) => {
+    c.fillStyle = '#5c5c5c';
+    c.strokeRect(cx + 3, cy + 3, 10, 10);
+    c.strokeRect(cx + 6, cy + 6, 4, 4);
+  });
+
+  // 37. Birch Leaves (col 5, row 5)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(5 * 16, 5 * 16, 16, 16);
+  for (let px = 0; px < 16; px++) {
+    for (let py = 0; py < 16; py++) {
+      if (Math.random() > 0.28) {
+        const noise = (Math.random() - 0.5) * 15;
+        const g = Math.min(255, Math.max(0, 120 + noise));
+        const r = Math.min(255, Math.max(0, 85 + noise * 0.5));
+        ctx.fillStyle = `rgb(${Math.floor(r)},${Math.floor(g)},30)`;
+        ctx.fillRect(5 * 16 + px, 5 * 16 + py, 1, 1);
+      }
+    }
+  }
+
+  // ==========================================
+  // Farming Block Textures (Row 5: col 6-7, Row 6: col 4-7, Row 7: col 4-7)
+  // ==========================================
+
+  // 22. Apple Seed (col 6, row 5)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(6 * 16, 5 * 16, 16, 16);
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(6 * 16 + 5, 5 * 16 + 8, 2, 2);
+  ctx.fillRect(6 * 16 + 9, 5 * 16 + 5, 2, 2);
+
+  // 23. Wheat Seed (col 7, row 5)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(7 * 16, 5 * 16, 16, 16);
+  ctx.fillStyle = '#ca8a04';
+  ctx.fillRect(7 * 16 + 4, 5 * 16 + 10, 1, 2);
+  ctx.fillRect(7 * 16 + 11, 5 * 16 + 4, 1, 2);
+  ctx.fillRect(7 * 16 + 8, 5 * 16 + 8, 2, 1);
+
+  // 24. Rice Seed (col 4, row 6)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(4 * 16, 6 * 16, 16, 16);
+  ctx.fillStyle = '#f3f4f6';
+  ctx.fillRect(4 * 16 + 3, 6 * 16 + 11, 1, 2);
+  ctx.fillRect(4 * 16 + 10, 6 * 16 + 5, 1, 2);
+
+  // 25. Mango Seed (col 5, row 6)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(5 * 16, 6 * 16, 16, 16);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(5 * 16 + 5, 6 * 16 + 6, 6, 4);
+  ctx.fillStyle = '#ca8a04';
+  ctx.strokeRect(5 * 16 + 5, 6 * 16 + 6, 6, 4);
+
+  // 26. Wheat Crop (col 6, row 6)
+  drawNoiseSquare(6, 6, [121, 85, 61], 10, (c, cx, cy) => {
+    c.fillStyle = '#eab308';
+    c.fillRect(cx + 3, cy + 2, 2, 10);
+    c.fillRect(cx + 11, cy + 3, 2, 9);
+    c.fillRect(cx + 7, cy + 1, 2, 11);
+  });
+
+  // 27. Rice Crop (col 7, row 6)
+  drawNoiseSquare(7, 6, [121, 85, 61], 10, (c, cx, cy) => {
+    c.fillStyle = '#22c55e';
+    c.fillRect(cx + 4, cy + 4, 1, 8);
+    c.fillRect(cx + 8, cy + 2, 1, 10);
+    c.fillRect(cx + 12, cy + 5, 1, 7);
+  });
+
+  // 28. Mango Crop (col 4, row 7)
+  drawNoiseSquare(4, 7, [121, 85, 61], 10, (c, cx, cy) => {
+    c.fillStyle = '#16a34a';
+    c.fillRect(cx + 6, cy + 4, 4, 8);
+    c.fillStyle = '#f97316';
+    c.fillRect(cx + 5, cy + 6, 2, 2);
+    c.fillRect(cx + 9, cy + 8, 2, 2);
+  });
+
+  // 29. Crop Sprout (col 5, row 7)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(5 * 16, 7 * 16, 16, 16);
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(5 * 16 + 7, 7 * 16 + 10, 2, 6);
+  ctx.fillRect(5 * 16 + 5, 7 * 16 + 8, 2, 2);
+  ctx.fillRect(5 * 16 + 9, 7 * 16 + 8, 2, 2);
+
+  // 30. Crop Growing (col 6, row 7)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(6 * 16, 7 * 16, 16, 16);
+  ctx.fillStyle = '#16a34a';
+  ctx.fillRect(6 * 16 + 7, 7 * 16 + 6, 2, 10);
+  ctx.fillRect(6 * 16 + 4, 7 * 16 + 5, 3, 3);
+  ctx.fillRect(6 * 16 + 9, 7 * 16 + 7, 3, 3);
+
+  // 31. Watering Can (col 7, row 7)
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(7 * 16, 7 * 16, 16, 16);
+  ctx.fillStyle = '#3b82f6';
+  ctx.fillRect(7 * 16 + 4, 7 * 16 + 6, 8, 8);
+  ctx.fillRect(7 * 16 + 12, 7 * 16 + 4, 2, 6);
+  ctx.fillStyle = '#1e3a8a';
+  ctx.fillRect(7 * 16 + 2, 7 * 16 + 8, 2, 4);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;

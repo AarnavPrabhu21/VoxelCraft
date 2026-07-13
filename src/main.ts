@@ -8,6 +8,7 @@ import { Zombie } from './world/zombie';
 import { Dragon } from './world/dragon';
 import { BirdManager } from './world/birds';
 import { Villager, FarmerNPC, ChildNPC, AmbientBuffalo } from './world/villager';
+import { BiomeType, getBiome } from './world/chunk';
 import { Pet } from './world/pet';
 import type { PetType } from './world/pet';
 import { 
@@ -15,10 +16,14 @@ import {
   MasterZombie, 
   MahaVillain, 
   RajaBoss, 
-  FlyingVillain 
+  FlyingVillain,
+  SmallSpider,
+  BigSpider
 } from './world/enemies';
 import { Airplane } from './world/airplane';
 import { BattleArena } from './world/battleArena';
+import { MultiplayerManager } from './world/multiplayer';
+import { FarmingManager } from './world/farming';
 import './style.css';
 
 // Auth / Save system
@@ -151,6 +156,18 @@ scene.add(clouds);
 const ui = new UI();
 let world = new World(scene, ui.settings.seed);
 const player = new Player(camera, world);
+let mpManager: MultiplayerManager;
+let farmingManager: FarmingManager;
+
+let isZoomed = false;
+interface RemoteBomb {
+  x: number;
+  y: number;
+  z: number;
+  range: number;
+}
+let activeRemoteBombs: RemoteBomb[] = [];
+let pendingBombPos: { x: number; y: number; z: number } | null = null;
 
 // Add the Player Avatar mesh to the scene for third-person rendering
 scene.add(player.mesh);
@@ -712,6 +729,17 @@ function spawnBreakParticles(x: number, y: number, z: number, blockType: BlockTy
   else if (blockType === BlockType.BRICK) color = 0xa03c32;
   else if (blockType === BlockType.WATER) color = 0x2850c8;
   else if (blockType === BlockType.CANDLE) color = 0xfef08a;
+  else if (blockType === BlockType.CACTUS) color = 0x2e7d32;
+  else if (blockType === BlockType.SNOW) color = 0xffffff;
+  else if (blockType === BlockType.ICE) color = 0x93c5fd;
+  else if (blockType === BlockType.SNOWY_GRASS) color = 0xfafafa;
+  else if (blockType === BlockType.SPRUCE_WOOD) color = 0x3e2723;
+  else if (blockType === BlockType.SPRUCE_LEAVES) color = 0x1b5e20;
+  else if (blockType === BlockType.RED_FLOWER) color = 0xef4444;
+  else if (blockType === BlockType.YELLOW_FLOWER) color = 0xfacc15;
+  else if (blockType === BlockType.DEAD_BUSH) color = 0xa16207;
+  else if (blockType === BlockType.BIRCH_WOOD) color = 0xf5f5f5;
+  else if (blockType === BlockType.BIRCH_LEAVES) color = 0xa5d6a7;
 
   const mat = new THREE.MeshBasicMaterial({ color: color });
 
@@ -825,6 +853,7 @@ function isWeapon(type: BlockType): boolean {
          type === BlockType.GRENADE ||
          type === BlockType.TIME_BOMB ||
          type === BlockType.MASTER_WEAPON ||
+         type === BlockType.SNIPER ||
          type === BlockType.AXE;
 }
 
@@ -873,9 +902,10 @@ function spawnProjectile(type: BlockType, speed: number, gravity: number, isLeft
   let geo: THREE.BufferGeometry;
   let mat: THREE.Material;
 
-  if (type === BlockType.GUN || type === BlockType.AK47) {
-    geo = new THREE.BoxGeometry(0.03, 0.03, 0.16);
-    mat = new THREE.MeshBasicMaterial({ color: 0xfef08a }); // bright tracer
+  if (type === BlockType.GUN || type === BlockType.AK47 || type === BlockType.SNIPER) {
+    const isSniper = type === BlockType.SNIPER;
+    geo = new THREE.BoxGeometry(isSniper ? 0.015 : 0.03, isSniper ? 0.015 : 0.03, isSniper ? 0.45 : 0.16);
+    mat = new THREE.MeshBasicMaterial({ color: isSniper ? 0xef4444 : 0xfef08a }); // red sniper tracer
   } 
   else if (type === BlockType.RPG) {
     geo = new THREE.CylinderGeometry(0.05, 0.05, 0.28, 5);
@@ -957,6 +987,12 @@ function fireWeapon(activeBlock: BlockType, isLeftHand: boolean = false) {
     shakeIntensity = 0.05 + Math.random() * 0.03;
     spawnProjectile(BlockType.AK47, 48, 0, isLeftHand);
   }
+  else if (activeBlock === BlockType.SNIPER) {
+    weaponCooldown = 1.1;
+    audio.playAKFireSound(); // Powerful gunshot
+    shakeIntensity = 0.22;   // Significant recoil shake
+    spawnProjectile(BlockType.SNIPER, 90, 0, isLeftHand); // Super fast, straight bullet trajectory
+  }
   else if (activeBlock === BlockType.ARROW || activeBlock === BlockType.FIRE_ARROW) {
     weaponCooldown = 0.58;
     audio.playBowShootSound();
@@ -1020,6 +1056,7 @@ function fireWeapon(activeBlock: BlockType, isLeftHand: boolean = false) {
         spawnBreakParticles(axeRay.point.x, axeRay.point.y, axeRay.point.z, prevBT);
         audio.playBreakSound();
         shakeIntensity = 0.12;
+        ui.addItemToHotbar(prevBT, 1);
         if (prevBT === BlockType.DIAMOND) incrementDiamondQuest();
       }
     }
@@ -1157,12 +1194,143 @@ function triggerExplosionOfType(type: BlockType, pos: THREE.Vector3) {
   }
 }
 
+// Detonate a bomb with a custom explosion radius, damage, and camera shake
+function triggerExplosionOfRadius(pos: THREE.Vector3, radius: number) {
+  const maxDmg = radius * 8; // Damage scales with radius
+  const color1 = BlockType.DIRT;
+  const color2 = BlockType.BRICK;
+  const shakeVal = Math.min(0.9, radius * 0.05);
+
+  audio.playExplosionSound();
+  shakeIntensity = shakeVal;
+
+  // Visual blast particles
+  const particleCount = Math.floor(radius * 5);
+  for (let i = 0; i < particleCount; i++) {
+    const pType = Math.random() > 0.5 ? color1 : color2;
+    spawnBreakParticles(
+      pos.x + (Math.random() - 0.5) * (radius * 0.6),
+      pos.y + (Math.random() - 0.5) * (radius * 0.6),
+      pos.z + (Math.random() - 0.5) * (radius * 0.6),
+      pType
+    );
+  }
+
+  // Splash damage to Zombies
+  for (const z of zombies) {
+    if (z.isDead) continue;
+    const dist = z.position.distanceTo(pos);
+    if (dist < radius) {
+      const dmg = Math.floor((1 - dist / radius) * maxDmg);
+      if (dmg > 0) {
+        const kb = new THREE.Vector3().subVectors(z.position, pos).normalize();
+        kb.y = 0.38;
+        kb.multiplyScalar(dmg * 0.16);
+        z.takeDamage(dmg, kb);
+      }
+    }
+  }
+
+  // Splash damage to Spiders & flying villains
+  for (const fv of flyingVillains) {
+    if (fv.isDead) continue;
+    const dist = fv.position.distanceTo(pos);
+    if (dist < radius) {
+      const dmg = Math.floor((1 - dist / radius) * maxDmg);
+      if (dmg > 0) {
+        fv.takeDamage(dmg);
+      }
+    }
+  }
+
+  // Splash damage to Player
+  const pDist = player.position.distanceTo(pos);
+  if (pDist < radius) {
+    const dmg = Math.floor((1 - pDist / radius) * (maxDmg * 0.6));
+    if (dmg > 0) {
+      player.takeDamage(dmg);
+      audio.playHurtSound();
+    }
+  }
+
+  // Voxel Block Destruction in radius
+  const destroyRadius = Math.ceil(radius * 0.5);
+  const px = Math.floor(pos.x);
+  const py = Math.floor(pos.y);
+  const pz = Math.floor(pos.z);
+
+  for (let dx = -destroyRadius; dx <= destroyRadius; dx++) {
+    for (let dy = -destroyRadius; dy <= destroyRadius; dy++) {
+      for (let dz = -destroyRadius; dz <= destroyRadius; dz++) {
+        if (dx*dx + dy*dy + dz*dz <= destroyRadius*destroyRadius) {
+          const bx = px + dx;
+          const by = py + dy;
+          const bz = pz + dz;
+
+          // Don't break bedrock
+          if (by > 0) {
+            const block = world.getBlock(bx, by, bz);
+            if (block !== BlockType.AIR && block !== BlockType.WATER) {
+              world.setBlock(bx, by, bz, BlockType.AIR);
+              if (Math.random() > 0.6) {
+                spawnBreakParticles(bx, by, bz, block);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 // 7. Mouse/Touch Clicking: Mine / Build / Fight
 function triggerGameAction(button: number): void {
   if (!player.isLocked || player.isDead) return;
 
   const leftBlock = player.leftHandBlock;
   const activeBlock = ui.getActiveBlock();
+
+  // Top level handheld checks
+  if (button === 2) {
+    if (activeBlock === BlockType.MOBILE_PHONE) {
+      audio.playClickSound();
+      const phone = document.getElementById('mobile-phone-overlay')!;
+      const isActive = phone.classList.toggle('active');
+      if (isActive) {
+        ui.setLockStatus(false, true);
+        if (document.pointerLockElement === document.body) {
+          document.exitPointerLock();
+        }
+      } else {
+        const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        if (!isTouch) {
+          document.body.requestPointerLock();
+        }
+      }
+      return;
+    }
+
+    if (activeBlock === BlockType.DETONATOR) {
+      if (activeRemoteBombs.length === 0) {
+        loginUI.showToast("❌ No active remote bombs placed!", "error", 2000);
+        return;
+      }
+
+      loginUI.showToast("💥 Detonating active remote bombs!", "success", 2000);
+      for (const bomb of activeRemoteBombs) {
+        const currentB = world.getBlock(bomb.x, bomb.y, bomb.z);
+        if (currentB === BlockType.TIME_BOMB) {
+          world.setBlock(bomb.x, bomb.y, bomb.z, BlockType.AIR);
+          if (mpManager) {
+            mpManager.sendBlockChange(bomb.x, bomb.y, bomb.z, BlockType.AIR);
+          }
+          triggerExplosionOfRadius(new THREE.Vector3(bomb.x + 0.5, bomb.y + 0.5, bomb.z + 0.5), bomb.range);
+        }
+      }
+      activeRemoteBombs = [];
+      return;
+    }
+  }
 
   // If right-clicked and left hand holds a weapon, fire the left hand weapon!
   if (button === 2 && leftBlock !== BlockType.AIR && isWeapon(leftBlock)) {
@@ -1184,8 +1352,8 @@ function triggerGameAction(button: number): void {
       fireWeapon(activeBlock, false);
       return; // Block default mining triggers for weapons
     }
-    // Right-click placing for Torch is allowed, so bypass return for TORCH on right-click!
-    if (activeBlock !== BlockType.TORCH) {
+    // Right-click placing for Torch and Time Bomb is allowed, so bypass return!
+    if (activeBlock !== BlockType.TORCH && activeBlock !== BlockType.TIME_BOMB) {
       return;
     }
   }
@@ -1257,13 +1425,87 @@ function triggerGameAction(button: number): void {
         spawnBreakParticles(hx, hy, hz, prevBlockType);
         audio.playBreakSound();
         shakeIntensity = 0.16;
+        ui.addItemToHotbar(prevBlockType, 1);
 
         if (prevBlockType === BlockType.DIAMOND) {
           incrementDiamondQuest();
         }
       }
     } else if (button === 2) {
-      // Place block
+      const activeBlockType = ui.getActiveBlock();
+      if (activeBlockType === BlockType.AIR || (activeBlockType as number) === 0) {
+        return;
+      }
+      
+      // 1. Eating food items
+      if (activeBlockType === BlockType.APPLE || activeBlockType === BlockType.WHEAT || activeBlockType === BlockType.RICE || activeBlockType === BlockType.MANGO) {
+        if (player.hunger >= player.maxHunger) {
+          let emoji = "🍎";
+          if (activeBlockType === BlockType.WHEAT) emoji = "🌾";
+          else if (activeBlockType === BlockType.RICE) emoji = "🍚";
+          else if (activeBlockType === BlockType.MANGO) emoji = "🥭";
+          loginUI.showToast(`${emoji} Hunger is already full!`, "info", 1500);
+          return;
+        }
+
+        let restore = 6;
+        let foodName = "Apple";
+        let emoji = "🍎";
+        if (activeBlockType === BlockType.WHEAT) { restore = 3; foodName = "Wheat"; emoji = "🌾"; }
+        else if (activeBlockType === BlockType.RICE) { restore = 4; foodName = "Rice"; emoji = "🍚"; }
+        else if (activeBlockType === BlockType.MANGO) { restore = 7; foodName = "Mango"; emoji = "🥭"; }
+
+        player.hunger = Math.min(player.maxHunger, player.hunger + restore);
+        audio.playClickSound();
+        audio.playPlaceSound();
+        
+        loginUI.showToast(`${emoji} Yum! Delicious ${foodName} restored hunger!`, "success", 1500);
+        
+        // Spawn eating particles (crumbs!)
+        for (let i = 0; i < 12; i++) {
+          const rx = player.position.x + (Math.random() - 0.5) * 0.4;
+          const ry = player.position.y + 1.4 + (Math.random() - 0.5) * 0.4;
+          const rz2 = player.position.z + (Math.random() - 0.5) * 0.4;
+          spawnBreakParticles(rx, ry, rz2, activeBlockType);
+        }
+        return;
+      }
+
+      // 2. Watering can action
+      if (activeBlockType === BlockType.WATERING_CAN) {
+        let targetX = hx;
+        let targetY = hy;
+        let targetZ = hz;
+        let key = `${targetX},${targetY},${targetZ}`;
+        
+        if (!farmingManager.crops.has(key)) {
+          targetY = hy + 1;
+          key = `${targetX},${targetY},${targetZ}`;
+        }
+
+        if (farmingManager.crops.has(key)) {
+          const success = farmingManager.waterCrop(targetX, targetY, targetZ);
+          if (success) {
+            loginUI.showToast("💧 Crop watered! Growth speed doubled!", "success", 1500);
+          }
+        } else {
+          audio.playPlaceSound();
+          const particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+          const material = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+          for (let i = 0; i < 10; i++) {
+            const mesh = new THREE.Mesh(particleGeo, material);
+            mesh.position.set(hx + 0.5 + (Math.random() - 0.5) * 0.6, hy + 1.1 + Math.random() * 0.2, hz + 0.5 + (Math.random() - 0.5) * 0.6);
+            scene.add(mesh);
+            setTimeout(() => {
+              scene.remove(mesh);
+              particleGeo.dispose();
+              material.dispose();
+            }, 500);
+          }
+        }
+        return;
+      }
+
       const nx = rayResult.normal.x;
       const ny = rayResult.normal.y;
       const nz = rayResult.normal.z;
@@ -1271,6 +1513,57 @@ function triggerGameAction(button: number): void {
       const px = hx + nx;
       const py = hy + ny;
       const pz = hz + nz;
+
+      // 3. Planting seeds
+      if (activeBlockType === BlockType.APPLE_SEED || activeBlockType === BlockType.WHEAT_SEED || activeBlockType === BlockType.RICE_SEED || activeBlockType === BlockType.MANGO_SEED) {
+        const success = farmingManager.plantSeed(px, py, pz, activeBlockType);
+        if (success) {
+          let seedName = "Apple Seed";
+          let emoji = "🌱";
+          if (activeBlockType === BlockType.WHEAT_SEED) seedName = "Wheat Seed";
+          else if (activeBlockType === BlockType.RICE_SEED) seedName = "Rice Seed";
+          else if (activeBlockType === BlockType.MANGO_SEED) seedName = "Mango Seed";
+          loginUI.showToast(`${emoji} Planted ${seedName}!`, "success", 1500);
+        } else {
+          loginUI.showToast("❌ Can only plant seeds on Dirt or Grass blocks!", "error", 2000);
+        }
+        return;
+      }
+
+      // 4. Pet Spawn Eggs
+      if (activeBlockType >= BlockType.SPAWN_DOG && activeBlockType <= BlockType.SPAWN_RAT) {
+        let petType: any = 'dog';
+        let petEmoji = '🐶';
+        if (activeBlockType === BlockType.SPAWN_CAT) { petType = 'cat'; petEmoji = '🐱'; }
+        else if (activeBlockType === BlockType.SPAWN_HORSE) { petType = 'horse'; petEmoji = '🐴'; }
+        else if (activeBlockType === BlockType.SPAWN_UNICORN) { petType = 'unicorn'; petEmoji = '🦄'; }
+        else if (activeBlockType === BlockType.SPAWN_BUFFALO) { petType = 'buffalo'; petEmoji = '🐃'; }
+        else if (activeBlockType === BlockType.SPAWN_DONKEY) { petType = 'donkey'; petEmoji = '🫏'; }
+        else if (activeBlockType === BlockType.SPAWN_RAT) { petType = 'rat'; petEmoji = '🐭'; }
+
+        const pet = new Pet(petType, px, pz, true);
+        pet.mesh.position.y = py;
+        pet.position.y = py;
+        scene.add(pet.mesh);
+        pets.push(pet);
+
+        audio.playClickSound();
+        loginUI.showToast(`${petEmoji} Spawned a friendly tamed ${petType}!`, "success", 2000);
+
+        const particleGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+        const material = new THREE.MeshBasicMaterial({ color: 0xcccccc });
+        for (let i = 0; i < 15; i++) {
+          const mesh = new THREE.Mesh(particleGeo, material);
+          mesh.position.set(px + 0.5 + (Math.random() - 0.5) * 0.4, py + 0.4 + Math.random() * 0.4, pz + 0.5 + (Math.random() - 0.5) * 0.4);
+          scene.add(mesh);
+          setTimeout(() => {
+            scene.remove(mesh);
+            particleGeo.dispose();
+            material.dispose();
+          }, 600);
+        }
+        return;
+      }
 
       // Player AABB Bounding Box collision check
       const playerMinX = player.position.x - 0.3;
@@ -1293,11 +1586,26 @@ function triggerGameAction(button: number): void {
         playerMinZ < blockMaxZ && playerMaxZ > blockMinZ
       );
 
-      const activeBlockType = ui.getActiveBlock();
+      // Use the activeBlockType variable declared at the beginning of the block
 
-      if (!intersectsPlayer || activeBlockType === BlockType.WATER || activeBlockType === BlockType.CANDLE || activeBlockType === BlockType.TORCH) {
+      if (!intersectsPlayer || activeBlockType === BlockType.WATER || activeBlockType === BlockType.CANDLE || activeBlockType === BlockType.TORCH || activeBlockType === BlockType.TIME_BOMB) {
+        if (activeBlockType === BlockType.TIME_BOMB) {
+          world.setBlock(px, py, pz, BlockType.TIME_BOMB);
+          audio.playPlaceSound();
+          ui.consumeItemFromActiveSlot();
+          pendingBombPos = { x: px, y: py, z: pz };
+          const modal = document.getElementById('bomb-range-modal')!;
+          modal.classList.remove('hidden');
+          ui.setLockStatus(false, true);
+          if (document.pointerLockElement === document.body) {
+            document.exitPointerLock();
+          }
+          return;
+        }
+
         world.setBlock(px, py, pz, activeBlockType);
         audio.playPlaceSound();
+        ui.consumeItemFromActiveSlot();
 
         // Spawn a beautiful 3D blocky splash particle effect for water placement!
         if (activeBlockType === BlockType.WATER) {
@@ -1315,11 +1623,27 @@ function triggerGameAction(button: number): void {
 
 window.addEventListener('mousedown', (e) => {
   if (e.button === 0) isMouseDown = true;
+  if (e.button === 2) {
+    const activeBlockType = ui.getActiveBlock();
+    if (activeBlockType === BlockType.SNIPER) {
+      isZoomed = true;
+      camera.fov = 18;
+      camera.updateProjectionMatrix();
+      document.getElementById('sniper-scope')!.style.display = 'flex';
+      return; // Do not trigger default placement
+    }
+  }
   triggerGameAction(e.button);
 });
 
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) isMouseDown = false;
+  if (e.button === 2 && isZoomed) {
+    isZoomed = false;
+    camera.fov = 75;
+    camera.updateProjectionMatrix();
+    document.getElementById('sniper-scope')!.style.display = 'none';
+  }
 });
 
 window.addEventListener('contextmenu', e => e.preventDefault());
@@ -1349,6 +1673,13 @@ ui.onSettingsChange(() => {
 
     world.dispose();
     world = new World(scene, ui.settings.seed);
+    if (mpManager) {
+      world.onBlockChanged = handleBlockChange;
+      mpManager.setWorld(world);
+    }
+    if (farmingManager) {
+      farmingManager.setWorld(world);
+    }
     
     (player as any).world = world;
     scene.add(player.mesh);
@@ -1423,6 +1754,7 @@ respawnBtn.addEventListener('click', () => {
 
   // Reset player variables
   player.health = player.maxHealth;
+  player.hunger = player.maxHunger;
   player.isDead = false;
   
   // Hide death screen
@@ -1484,6 +1816,118 @@ respawnBtn.addEventListener('click', () => {
   if (victoryBanner) victoryBanner.classList.add('hidden');
 
   // Request pointer lock to resume
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (!isTouch) {
+    document.body.requestPointerLock();
+  }
+});
+
+// Confirm Bomb Range Button Listener
+document.getElementById('confirm-bomb-range-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+  const slider = document.getElementById('bomb-range-slider') as HTMLInputElement;
+  const range = parseInt(slider.value);
+  
+  if (pendingBombPos) {
+    activeRemoteBombs.push({
+      x: pendingBombPos.x,
+      y: pendingBombPos.y,
+      z: pendingBombPos.z,
+      range
+    });
+    pendingBombPos = null;
+    loginUI.showToast(`💣 Bomb set with radius of ${range} blocks!`, "success", 2000);
+  }
+
+  document.getElementById('bomb-range-modal')!.classList.add('hidden');
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (!isTouch) {
+    document.body.requestPointerLock();
+  }
+});
+
+// Mobile Phone App Call Hospital/Police Listeners
+document.getElementById('phone-call-hospital')!.addEventListener('click', () => {
+  audio.playClickSound();
+  loginUI.showToast("📞 Ringing Hospital (108)...", "info", 1800);
+  
+  setTimeout(() => {
+    // Spawn Doctor Villager
+    const doc = new Villager();
+    doc.position.copy(player.position).add(new THREE.Vector3((Math.random() - 0.5) * 6, 0.5, (Math.random() - 0.5) * 6));
+    doc.mesh.position.copy(doc.position);
+    doc.mesh.name = "doctor";
+    
+    // Change robe to white doctor coat
+    doc.mesh.traverse(child => {
+      if (child instanceof THREE.Mesh) {
+        if (child.material && (child.material as any).color) {
+          if ((child.material as any).color.getHex() === 0x78350f) {
+            child.material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+          }
+        }
+      }
+    });
+    
+    scene.add(doc.mesh);
+    villagers.push(doc);
+    loginUI.showToast("🚑 Ambulance dispatched! Doctor has arrived!", "success", 2500);
+    
+    // Slide phone back down
+    document.getElementById('mobile-phone-overlay')!.classList.remove('active');
+    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (!isTouch) {
+      document.body.requestPointerLock();
+    }
+  }, 2000);
+});
+
+document.getElementById('phone-call-police')!.addEventListener('click', () => {
+  audio.playClickSound();
+  loginUI.showToast("📞 Ringing Police (100)...", "info", 1800);
+  
+  setTimeout(() => {
+    // Spawn 2 Police Officer Villagers
+    for (let j = 0; j < 2; j++) {
+      const cop = new Villager();
+      cop.position.copy(player.position).add(new THREE.Vector3((Math.random() - 0.5) * 8, 0.5, (Math.random() - 0.5) * 8));
+      cop.mesh.position.copy(cop.position);
+      cop.mesh.name = "police";
+      cop.isBefriended = true; // aggressively attacks hostiles!
+      cop.maxHealth = 120;
+      cop.health = 120;
+      cop.attackDamage = 25;
+      
+      // Change robe to navy blue uniform
+      cop.mesh.traverse(child => {
+        if (child instanceof THREE.Mesh) {
+          if (child.material && (child.material as any).color) {
+            if ((child.material as any).color.getHex() === 0x78350f) {
+              child.material = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
+            }
+          }
+        }
+      });
+      
+      scene.add(cop.mesh);
+      villagers.push(cop);
+    }
+    
+    loginUI.showToast("🚓 Police backup has arrived to protect you!", "success", 2500);
+    
+    // Slide phone back down
+    document.getElementById('mobile-phone-overlay')!.classList.remove('active');
+    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (!isTouch) {
+      document.body.requestPointerLock();
+    }
+  }, 2000);
+});
+
+// Phone Home Button Listener
+document.getElementById('phone-home-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('mobile-phone-overlay')!.classList.remove('active');
   const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (!isTouch) {
     document.body.requestPointerLock();
@@ -1771,12 +2215,190 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// --- Weather System ---
+export const WeatherState = {
+  CLEAR: 0,
+  RAIN: 1,
+  SNOW: 2
+} as const;
+export type WeatherState = typeof WeatherState[keyof typeof WeatherState];
+
+let currentWeather: WeatherState = WeatherState.CLEAR;
+let weatherParticles: THREE.Points;
+let weatherGeometry: THREE.BufferGeometry;
+const WEATHER_PARTICLE_COUNT = 3000;
+let weatherCycleTimer = 0;
+
+function initWeatherSystem() {
+  weatherGeometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(WEATHER_PARTICLE_COUNT * 3);
+  
+  for (let i = 0; i < WEATHER_PARTICLE_COUNT; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 80;
+    positions[i * 3 + 1] = Math.random() * 40;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 80;
+  }
+  
+  weatherGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  
+  const mat = new THREE.PointsMaterial({
+    size: 0.16,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false
+  });
+  
+  weatherParticles = new THREE.Points(weatherGeometry, mat);
+  scene.add(weatherParticles);
+}
+
+function updateWeatherSystem(dt: number) {
+  if (!weatherParticles) return;
+
+  // Weather Cycle transition every 90 seconds
+  weatherCycleTimer += dt;
+  if (weatherCycleTimer >= 90.0) {
+    weatherCycleTimer = 0;
+    const roll = Math.random();
+    let nextWeather: WeatherState = WeatherState.CLEAR;
+    if (roll < 0.60) {
+      nextWeather = WeatherState.CLEAR;
+    } else if (roll < 0.82) {
+      nextWeather = WeatherState.RAIN;
+    } else {
+      nextWeather = WeatherState.SNOW;
+    }
+
+    if (nextWeather !== currentWeather) {
+      currentWeather = nextWeather;
+      let bannerText = "";
+      if (currentWeather === WeatherState.CLEAR) {
+        bannerText = "☀️ WEATHER: The skies are clearing up! ☀️";
+      } else if (currentWeather === WeatherState.RAIN) {
+        bannerText = "🌧️ WEATHER: Storm alert! Rainy season has begun! 🌧️";
+      } else {
+        bannerText = "❄️ WEATHER: Winter warning! Snowfall has started! ❄️";
+      }
+
+      // Display alert banner
+      let banner = document.getElementById('pet-mode-banner');
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'pet-mode-banner';
+        document.body.appendChild(banner);
+      }
+      banner.className = 'stay';
+      banner.textContent = bannerText;
+      banner.style.opacity = '1';
+      setTimeout(() => { if (banner) banner.style.opacity = '0'; }, 3000);
+    }
+  }
+
+  const positions = weatherGeometry.attributes.position.array as Float32Array;
+  const mat = weatherParticles.material as THREE.PointsMaterial;
+
+  // Determine current player biome and Y level
+  let inDesert = false;
+  let inTundra = false;
+  if (world.isChunkLoaded(player.position.x, player.position.z) && (world as any).noise) {
+    const biome = getBiome(player.position.x, player.position.z, (world as any).noise);
+    inDesert = (biome === BiomeType.DESERT);
+    inTundra = (biome === BiomeType.TUNDRA);
+  }
+
+  const isHighCold = player.position.y > 42 || inTundra;
+
+  // Hide weather particles if clear weather or player is in desert
+  if (currentWeather === WeatherState.CLEAR || inDesert) {
+    weatherParticles.visible = false;
+    return;
+  }
+
+  weatherParticles.visible = true;
+  const isSnowMode = currentWeather === WeatherState.SNOW || (currentWeather === WeatherState.RAIN && isHighCold);
+
+  if (isSnowMode) {
+    mat.color.setHex(0xffffff);
+    mat.size = 0.22;
+    mat.opacity = 0.85;
+  } else {
+    mat.color.setHex(0x93c5fd); // light blue
+    mat.size = 0.14;
+    mat.opacity = 0.65;
+  }
+
+  const py = player.position.y;
+  const px = player.position.x;
+  const pz = player.position.z;
+  const time = performance.now() * 0.001;
+
+  for (let i = 0; i < WEATHER_PARTICLE_COUNT; i++) {
+    let wx = positions[i * 3] + weatherParticles.position.x;
+    let wy = positions[i * 3 + 1] + weatherParticles.position.y;
+    let wz = positions[i * 3 + 2] + weatherParticles.position.z;
+
+    if (isSnowMode) {
+      wy -= 3.5 * dt; // slow drift
+      wx += Math.sin(time + i) * 0.6 * dt; // sway
+    } else {
+      wy -= 18.0 * dt; // fast rain
+    }
+
+    // Wrap particles around player
+    if (wy < py - 10) {
+      wy = py + 30 + Math.random() * 5;
+      wx = px + (Math.random() - 0.5) * 80;
+      wz = pz + (Math.random() - 0.5) * 80;
+    }
+    if (Math.abs(wx - px) > 40) {
+      wx = px + (Math.random() - 0.5) * 80;
+    }
+    if (Math.abs(wz - pz) > 40) {
+      wz = pz + (Math.random() - 0.5) * 80;
+    }
+
+    positions[i * 3] = wx - weatherParticles.position.x;
+    positions[i * 3 + 1] = wy - weatherParticles.position.y;
+    positions[i * 3 + 2] = wz - weatherParticles.position.z;
+  }
+
+  weatherParticles.position.set(px, 0, pz);
+  weatherGeometry.attributes.position.needsUpdate = true;
+
+  // --- Dynamic Snow Accumulation in Snow Mode ---
+  if (isSnowMode && Math.random() < 0.15) {
+    const rx = Math.floor(px + (Math.random() - 0.5) * 24);
+    const rz = Math.floor(pz + (Math.random() - 0.5) * 24);
+    if (world.isChunkLoaded(rx, rz)) {
+      let ry = 63;
+      while (ry > 0 && !world.isSolid(rx, ry, rz)) {
+        ry--;
+      }
+      if (ry > 0) {
+        const topBlock = world.getBlock(rx, ry, rz);
+        const canAccumulate = topBlock === BlockType.GRASS || 
+                             topBlock === BlockType.DIRT || 
+                             topBlock === BlockType.STONE || 
+                             topBlock === BlockType.LEAVES || 
+                             topBlock === BlockType.SNOWY_GRASS;
+        if (canAccumulate) {
+          world.setBlock(rx, ry + 1, rz, BlockType.SNOW);
+        }
+      }
+    }
+  }
+}
+
 // 9. Day-Night Cycle and Rendering loop variables
 const clock = new THREE.Clock();
 
 function handleDayNightCycle(dt: number) {
-  timeOfDay += dt * 0.045;
+  // 1 real-life minute = 2 in-game minutes. A full day-night cycle takes exactly 12 hours of real-world play (720 minutes).
+  timeOfDay += dt * (Math.PI * 2 / 43200);
   if (timeOfDay > Math.PI * 2) timeOfDay -= Math.PI * 2;
+
+  (window as any).isNight = Math.sin(timeOfDay) < -0.6;
 
   skyGroup.rotation.z = timeOfDay;
 
@@ -1823,14 +2445,26 @@ function handleDayNightCycle(dt: number) {
     }
   }
 
+  // Weather lighting & color adjustments
+  let weatherMultiplier = 1.0;
+  if (currentWeather === WeatherState.RAIN) {
+    weatherMultiplier = 0.52;
+    const stormSkyColor = new THREE.Color(0x374151); // gloomy grey
+    targetSkyColor.lerp(stormSkyColor, 0.65);
+  } else if (currentWeather === WeatherState.SNOW) {
+    weatherMultiplier = 0.72;
+    const snowSkyColor = new THREE.Color(0xe2e8f0); // snowy white-grey
+    targetSkyColor.lerp(snowSkyColor, 0.55);
+  }
+
   scene.background = targetSkyColor;
   if (scene.fog && scene.fog instanceof THREE.Fog) {
     scene.fog.color = targetSkyColor;
   }
 
   sunLight.color = targetLightColor;
-  sunLight.intensity = lightIntensity;
-  ambientLight.intensity = ambientIntensity;
+  sunLight.intensity = lightIntensity * weatherMultiplier;
+  ambientLight.intensity = ambientIntensity * weatherMultiplier;
 
   const sunAngleOffset = timeOfDay;
   sunLight.position.set(
@@ -1901,6 +2535,8 @@ function updateProjectiles(dt: number) {
         // Apply weapon specific projectile damage
         if (proj.type === BlockType.GUN) {
           z.takeDamage(6, kb);
+        } else if (proj.type === BlockType.SNIPER) {
+          z.takeDamage(50, kb); // massive damage
         } else if (proj.type === BlockType.AK47) {
           z.takeDamage(5, kb);
         } else if (proj.type === BlockType.ARROW) {
@@ -1923,7 +2559,7 @@ function updateProjectiles(dt: number) {
         const dist = currentPos.distanceTo(fv.position);
         if (dist < 1.25) {
           hitZombie = true;
-          const fvDmg = (proj.type === BlockType.HYDROGEN_BOMB) ? 120 : ((proj.type === BlockType.ATOM_BOMB) ? 70 : ((proj.type === BlockType.RPG) ? 25 : ((proj.type === BlockType.ARROW) ? 10 : 6)));
+          const fvDmg = (proj.type === BlockType.HYDROGEN_BOMB) ? 120 : ((proj.type === BlockType.ATOM_BOMB) ? 70 : ((proj.type === BlockType.RPG) ? 25 : ((proj.type === BlockType.SNIPER) ? 50 : ((proj.type === BlockType.ARROW) ? 10 : 6))));
           fv.takeDamage(fvDmg);
           if (proj.type === BlockType.RPG || proj.type === BlockType.STICKY_BOMB || proj.type === BlockType.GRENADE || proj.type === BlockType.ATOM_BOMB || proj.type === BlockType.HYDROGEN_BOMB || proj.type === BlockType.TIME_BOMB || proj.type === BlockType.MASTER_WEAPON) {
             triggerExplosionOfType(proj.type, currentPos);
@@ -1959,12 +2595,21 @@ function updateProjectiles(dt: number) {
 
 // 10. Main Animation Frame Loop
 let isAnimating = false;
+let hungerDamageTimer = 0;
 function animate() {
   isAnimating = true;
   requestAnimationFrame(animate);
 
   const dt = clock.getDelta();
   const elapsed = clock.getElapsedTime();
+
+  updateWeatherSystem(dt);
+  if (mpManager) {
+    mpManager.update(dt);
+  }
+  if (farmingManager) {
+    farmingManager.update(dt);
+  }
 
   // Monitor Player Death State and display Death Screen overlay
   if (player.isDead) {
@@ -1973,6 +2618,48 @@ function animate() {
       ui.setLockStatus(false, true); // Hide other overlays
     }
   } else {
+    // Hunger system decay & damage loop
+    const velocity = (player as any).velocity || new THREE.Vector3();
+    const isMoving = Math.abs(velocity.x) > 0.05 || Math.abs(velocity.z) > 0.05;
+    const decayRate = isMoving ? 0.035 : 0.015;
+    player.hunger = Math.max(0, player.hunger - decayRate * dt);
+
+    // Zoom / Sniper Slot Switch Check
+    if (isZoomed && ui.getActiveBlock() !== BlockType.SNIPER) {
+      isZoomed = false;
+      camera.fov = 75;
+      camera.updateProjectionMatrix();
+      document.getElementById('sniper-scope')!.style.display = 'none';
+    }
+
+    // Hospital safe zone healing
+    const hpx = player.position.x;
+    const hpy = player.position.y;
+    const hpz = player.position.z;
+    if (hpx >= -66 && hpx <= -54 && hpz >= -36 && hpz <= -24 && hpy >= 16 && hpy <= 80) {
+      if (Math.random() < 0.02) { // ~once per 2 seconds
+        player.health = Math.min(player.maxHealth, player.health + 1);
+        spawnBreakParticles(hpx, hpy + 0.5, hpz, BlockType.LEAVES); // green healing sparkles
+        loginUI.showToast("🏥 Hospital Healing Safe Zone...", "info", 800);
+      }
+    }
+
+    if (player.hunger <= 0) {
+      hungerDamageTimer += dt;
+      if (hungerDamageTimer >= 4.0) {
+        hungerDamageTimer = 0;
+        player.health = Math.max(0, player.health - 1);
+        audio.playHurtSound();
+        const flash = document.getElementById('damage-flash');
+        if (flash) {
+          flash.style.opacity = '0.35';
+          setTimeout(() => { flash.style.opacity = '0'; }, 200);
+        }
+      }
+    } else {
+      hungerDamageTimer = 0;
+    }
+
     // Decrement weapon cooldowns
     if (weaponCooldown > 0) {
       weaponCooldown -= dt;
@@ -1996,41 +2683,53 @@ function animate() {
       battleArenaInstance.update();
     }
 
-    // Night Zombie Spawns near player (spawns 2 new zombies every 16 seconds if it's night and player is in Zombie Zone)
+    // Night Zombie Spawns near player (Minecraft-style: anywhere in the world when it is night)
     const sinT = Math.sin(timeOfDay);
     const isNight = sinT < -0.6;
-    const playerInZombieZone = player.position.x >= -100 && player.position.x <= -10 && player.position.z >= 10 && player.position.z <= 100;
-    if (isNight && !player.isDead && playerInZombieZone) {
+    (window as any).isNight = isNight; // Ensure window state matches
+    
+    if (isNight && !player.isDead) {
       (window as any).nightSpawnTimer = ((window as any).nightSpawnTimer || 0) + dt;
-      if ((window as any).nightSpawnTimer >= 16.0) {
+      if ((window as any).nightSpawnTimer >= 8.0) { // Spawns every 8 seconds for a real challenge!
         (window as any).nightSpawnTimer = 0;
         const aliveZombiesCount = zombies.filter(z => !z.isDead).length;
-        if (aliveZombiesCount < 14) {
-          // Spawn 2 zombies
-          for (let i = 0; i < 2; i++) {
-            const isMaster = Math.random() > 0.65;
-            const newZ = isMaster ? new MasterZombie() : new Zombie();
+        if (aliveZombiesCount < 24) {
+          // Spawn group of 1 to 3 zombies
+          const groupSize = 1 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < groupSize; i++) {
+            let newZ;
+            const roll = Math.random();
+            if (roll < 0.45) {
+              newZ = new Zombie();
+            } else if (roll < 0.60) {
+              newZ = new MasterZombie();
+            } else if (roll < 0.85) {
+              newZ = new SmallSpider();
+            } else {
+              newZ = new BigSpider();
+            }
             
             const angle = Math.random() * Math.PI * 2;
-            const dist = 16 + Math.random() * 9;
+            const dist = 24 + Math.random() * 20; // Minecraft spawn range (24 to 44 blocks)
             let sx = Math.floor(player.position.x + Math.cos(angle) * dist);
             let sz = Math.floor(player.position.z + Math.sin(angle) * dist);
-            if (sx < -100) sx = -100 + Math.random() * 20;
-            if (sx > -10) sx = -10 - Math.random() * 20;
-            if (sz < 10) sz = 10 + Math.random() * 20;
-            if (sz > 100) sz = 100 - Math.random() * 20;
             
-            let sy = 63;
-            while (sy > 0 && !world.isSolid(sx, sy, sz)) {
-              sy--;
+            if (world.isChunkLoaded(sx, sz)) {
+              let sy = 63;
+              while (sy > 0 && !world.isSolid(sx, sy, sz)) {
+                sy--;
+              }
+              // Only spawn on solid blocks and not in deep water
+              if (sy > 0 && world.getBlock(sx, sy, sz) !== BlockType.WATER) {
+                newZ.position.set(sx, sy + 1.1, sz);
+                newZ.mesh.position.copy(newZ.position);
+                scene.add(newZ.mesh);
+                zombies.push(newZ);
+              }
             }
-            newZ.position.set(sx, sy + 1.1, sz);
-            newZ.mesh.position.copy(newZ.position);
-            scene.add(newZ.mesh);
-            zombies.push(newZ);
           }
 
-          // Display alert
+          // Display Minecraft night alert
           let banner = document.getElementById('pet-mode-banner');
           if (!banner) {
             banner = document.createElement('div');
@@ -2038,9 +2737,77 @@ function animate() {
             document.body.appendChild(banner);
           }
           banner.className = 'stay';
-          banner.textContent = `🚨 NIGHT WAVE SPOTTED! 🚨`;
+          banner.textContent = `🚨 NIGHT ATTACK: Monsters awake! 🚨`;
           banner.style.opacity = '1';
-          setTimeout(() => { if (banner) banner.style.opacity = '0'; }, 2000);
+          setTimeout(() => { if (banner) banner.style.opacity = '0'; }, 2200);
+        }
+      }
+    }
+
+    // Dynamic Animal Spawning (Sheep, Pigs, Cows, Chickens on grass blocks)
+    (window as any).animalSpawnTimer = ((window as any).animalSpawnTimer || 0) + dt;
+    if ((window as any).animalSpawnTimer >= 12.0) {
+      (window as any).animalSpawnTimer = 0;
+      const activeAnimals = ambientBuffaloes.length;
+      if (activeAnimals < 16) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 22 + Math.random() * 24;
+        let sx = Math.floor(player.position.x + Math.cos(angle) * dist);
+        let sz = Math.floor(player.position.z + Math.sin(angle) * dist);
+        
+        if (world.isChunkLoaded(sx, sz)) {
+          let sy = 63;
+          while (sy > 0 && !world.isSolid(sx, sy, sz)) {
+            sy--;
+          }
+          // Only spawn on grass blocks (Minecraft passive mob spawning)
+          if (sy > 0 && world.getBlock(sx, sy, sz) === BlockType.GRASS) {
+            const groupSize = 1 + Math.floor(Math.random() * 3);
+            const animalType = Math.floor(Math.random() * 4); // 0=COW, 1=SHEEP, 2=PIG, 3=CHICKEN
+            for (let j = 0; j < groupSize; j++) {
+              const ox = sx + Math.floor((Math.random() - 0.5) * 4);
+              const oz = sz + Math.floor((Math.random() - 0.5) * 4);
+              let oy = 63;
+              while (oy > 0 && !world.isSolid(ox, oy, oz)) { oy--; }
+              if (oy > 0 && world.getBlock(ox, oy, oz) === BlockType.GRASS) {
+                const animal = new AmbientBuffalo(ox, oy + 1.0, oz, animalType);
+                scene.add(animal.mesh);
+                ambientBuffaloes.push(animal);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Wandering Trader Rare Spawning
+    (window as any).wanderingTraderTimer = ((window as any).wanderingTraderTimer || 0) + dt;
+    if ((window as any).wanderingTraderTimer >= 30.0) {
+      (window as any).wanderingTraderTimer = 0;
+      const activeVillagers = villagers.length;
+      if (activeVillagers < 8 && Math.random() < 0.25) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 24 + Math.random() * 16;
+        let sx = Math.floor(player.position.x + Math.cos(angle) * dist);
+        let sz = Math.floor(player.position.z + Math.sin(angle) * dist);
+        if (world.isChunkLoaded(sx, sz)) {
+          let sy = 63;
+          while (sy > 0 && !world.isSolid(sx, sy, sz)) { sy--; }
+          if (sy > 0 && world.getBlock(sx, sy, sz) !== BlockType.WATER) {
+            const v = new Villager();
+            v.respawn(new THREE.Vector3(sx, sy + 1, sz), world);
+            // Dress Wandering Trader in Blue robe (replace brown 0x78350f robe)
+            v.mesh.children.forEach((child: any) => {
+              if (child.material && child.geometry && child.geometry.type === 'BoxGeometry') {
+                if (child.material.color && child.material.color.getHex() === 0x78350f) {
+                  child.material = new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }); // blue!
+                }
+              }
+            });
+            v.mesh.name = "wandering-trader";
+            scene.add(v.mesh);
+            villagers.push(v);
+          }
         }
       }
     }
@@ -2069,8 +2836,19 @@ function animate() {
     }
     
     // Update Zombies AI and physics
-    zombies.forEach(z => {
-      if (!world.isChunkLoaded(z.position.x, z.position.z)) return; // Skip update if chunk is not loaded
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      const z = zombies[i];
+      if (!world.isChunkLoaded(z.position.x, z.position.z)) continue; // Skip update if chunk is not loaded
+
+      // Minecraft-style despawn: if zombie is too far (> 75 blocks), and not a boss/minion, despawn!
+      const distToPlayer = z.position.distanceTo(player.position);
+      const tier = (z as any).tier;
+      const isBossOrMinion = tier === 'maha' || tier === 'raja' || tier === 'sainik';
+      if (distToPlayer > 75 && !isBossOrMinion && isNight) {
+        scene.remove(z.mesh);
+        zombies.splice(i, 1);
+        continue;
+      }
 
       if (z.isDead) {
         // Quest Kill Check
@@ -2084,9 +2862,8 @@ function animate() {
         }
 
         // Do NOT respawn Bosses or Minions!
-        const tier = (z as any).tier;
         if (tier === 'maha' || tier === 'raja' || tier === 'sainik') {
-          return;
+          continue;
         }
 
         (z as any).respawnTimer = ((z as any).respawnTimer || 0) + dt;
@@ -2123,25 +2900,73 @@ function animate() {
           shakeIntensity = 0.32;
         });
       }
-    });
+    }
 
-    // Update Villagers wandering physics
-    villagers.forEach(v => {
-      if (world.isChunkLoaded(v.position.x, v.position.z)) {
-        v.update(dt, world, player.position, zombies);
+    // Update Villagers wandering physics and cleanup far ones
+    for (let i = villagers.length - 1; i >= 0; i--) {
+      const v = villagers[i];
+      const dist = v.position.distanceTo(player.position);
+      const isWanderingTrader = v.mesh.name === "wandering-trader";
+      const isDoctor = v.mesh.name === "doctor";
+      
+      if (isDoctor) {
+        const dir = new THREE.Vector3().subVectors(player.position, v.position);
+        const distToP = dir.length();
+        dir.normalize();
+        
+        // Move towards player
+        v.position.addScaledVector(dir, 3.2 * dt);
+        v.mesh.position.copy(v.position);
+        v.mesh.lookAt(player.position.x, v.position.y, player.position.z);
+
+        if (distToP < 1.8) {
+          // Heal the player!
+          player.health = player.maxHealth;
+          audio.playClickSound();
+          
+          // Green sparks
+          for (let k = 0; k < 15; k++) {
+            spawnBreakParticles(player.position.x, player.position.y + 0.6, player.position.z, BlockType.LEAVES);
+          }
+          
+          loginUI.showToast("❤️ You have been fully healed by the Doctor!", "success", 2000);
+          
+          scene.remove(v.mesh);
+          villagers.splice(i, 1);
+        }
+      } else if (dist > 75 && isWanderingTrader && !v.isBefriended) {
+        scene.remove(v.mesh);
+        villagers.splice(i, 1);
+      } else {
+        if (world.isChunkLoaded(v.position.x, v.position.z)) {
+          v.update(dt, world, player.position, zombies);
+        }
       }
-    });
+    }
 
-    // Update Indian Village NPCs (farmers, children, buffaloes)
+    // Update Indian Village NPCs (farmers, children)
     farmers.forEach(f => {
       if (world.isChunkLoaded(f.position.x, f.position.z)) f.update(dt);
     });
     children.forEach(c => {
       if (world.isChunkLoaded(c.position.x, c.position.z)) c.update(dt, world);
     });
-    ambientBuffaloes.forEach(b => {
-      if (world.isChunkLoaded(b.position.x, b.position.z)) b.update(dt, world);
-    });
+    
+    // Update animals & despawn far ones
+    for (let i = ambientBuffaloes.length - 1; i >= 0; i--) {
+      const b = ambientBuffaloes[i];
+      const dist = b.position.distanceTo(player.position);
+      
+      // Despawn far away animals to refresh spawning pools
+      // Don't despawn animals in the village center (X: 100-200, Z: 100-200) to keep village animals alive
+      const inVillageCenter = b.position.x >= 96 && b.position.x <= 208 && b.position.z >= 96 && b.position.z <= 208;
+      if (dist > 75 && !inVillageCenter) {
+        scene.remove(b.mesh);
+        ambientBuffaloes.splice(i, 1);
+      } else {
+        if (world.isChunkLoaded(b.position.x, b.position.z)) b.update(dt, world);
+      }
+    }
 
     // Update Pets physics, follow modes, and zombie combat
     pets.forEach(p => {
@@ -2353,6 +3178,13 @@ function animate() {
     healthFill.style.width = `${healthPercent}%`;
   }
 
+  // Sync hunger bar GUI gauge
+  const hungerFill = document.getElementById('hunger-fill');
+  if (hungerFill) {
+    const hungerPercent = (player.hunger / player.maxHunger) * 100;
+    hungerFill.style.width = `${hungerPercent}%`;
+  }
+
   // Update Debug HUD coordinates panel
   const chunkX = Math.floor(player.position.x / 16);
   const chunkZ = Math.floor(player.position.z / 16);
@@ -2398,6 +3230,7 @@ function applyLoadedSave(data: any): void {
   if (data.player) {
     player.teleport(data.player.x, data.player.y, data.player.z);
     player.health = Math.min(player.maxHealth, Math.max(1, data.player.health ?? player.maxHealth));
+    player.hunger = Math.min(player.maxHunger, Math.max(0, data.player.hunger ?? player.maxHunger));
     if (data.player.flyMode !== undefined) player.flyMode = data.player.flyMode;
   }
 
@@ -2436,6 +3269,7 @@ async function triggerSave(): Promise<void> {
   const data = collectSaveData(
     player.position,
     player.health,
+    player.hunger,
     player.flyMode,
     ui.hotbarSlots,
     ui.getActiveSlotIndex(),
@@ -2523,6 +3357,32 @@ loginUI.onLogout(async () => {
   }
 });
 
+// Shared block change handler (handles multiplayer block sync and farming harvests)
+function handleBlockChange(x: number, y: number, z: number, type: BlockType) {
+  if (mpManager) {
+    mpManager.sendBlockChange(x, y, z, type);
+  }
+
+  if (type === BlockType.AIR) {
+    const key = `${x},${y},${z}`;
+    if (farmingManager && farmingManager.crops.has(key)) {
+      const crop = farmingManager.crops.get(key)!;
+      if (crop.stage === 3) {
+        let foodName = "Apple";
+        let emoji = "🍎";
+        if (crop.seedType === BlockType.WHEAT_SEED) { foodName = "Wheat"; emoji = "🌾"; }
+        else if (crop.seedType === BlockType.RICE_SEED) { foodName = "Rice"; emoji = "🍚"; }
+        else if (crop.seedType === BlockType.MANGO_SEED) { foodName = "Mango"; emoji = "🥭"; }
+        
+        loginUI.showToast(`${emoji} Harvested ${foodName}! Added to inventory!`, "success", 2000);
+      } else {
+        loginUI.showToast("🌱 Destroyed immature crop.", "info", 1500);
+      }
+      farmingManager.crops.delete(key);
+    }
+  }
+}
+
 // Start game after login / guest selection
 function startGame(user: User | null): void {
   currentUser = user;
@@ -2531,6 +3391,60 @@ function startGame(user: User | null): void {
   
   // Instantly hide pause menu overlay and show game HUD
   ui.setLockStatus(true);
+
+  initWeatherSystem();
+  farmingManager = new FarmingManager(world, scene);
+
+  mpManager = new MultiplayerManager(
+    scene,
+    world,
+    player,
+    zombies,
+    villagers,
+    loginUI,
+    ui,
+    (seed, blocks) => {
+      ui.settings.seed = seed;
+      const seedInput = document.getElementById('world-seed') as HTMLInputElement;
+      if (seedInput) seedInput.value = seed.toString();
+
+      scene.remove(player.mesh);
+      zombies.forEach(z => scene.remove(z.mesh));
+      villagers.forEach(v => scene.remove(v.mesh));
+
+      world.dispose();
+      world = new World(scene, seed);
+      (player as any).world = world;
+      scene.add(player.mesh);
+      
+      // Wire up block change listener for new world
+      world.onBlockChanged = handleBlockChange;
+      mpManager.setWorld(world);
+      if (farmingManager) {
+        farmingManager.setWorld(world);
+      }
+
+      // Restore modified blocks
+      for (const [key, val] of Object.entries(blocks)) {
+        world.modifiedBlocks.set(key, val as BlockType);
+      }
+
+      world.generateSpawnChunks();
+      player.spawnAtSurface(0, 0);
+
+      // Re-apply to chunk buffers
+      for (const [key, val] of Object.entries(blocks)) {
+        const [xStr, yStr, zStr] = key.split(',');
+        const bx = parseInt(xStr);
+        const by = parseInt(yStr);
+        const bz = parseInt(zStr);
+        world.setBlock(bx, by, bz, val as BlockType, false, true);
+      }
+    }
+  );
+
+  // Wire up block change listener for initial world
+  world.onBlockChanged = handleBlockChange;
 
   if (user) {
     // Try to auto-load cloud save on login

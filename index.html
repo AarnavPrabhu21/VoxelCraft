@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VoxelCraft - 3D Minecraft Browser Clone</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
   </head>
   <body>
     <!-- Game HUD Overlay -->
@@ -33,10 +34,13 @@
       <!-- Block Selected Label Popup -->
       <div id="selected-block-label">Grass Block</div>
 
-      <!-- HUD Health Bar -->
+      <!-- HUD Health & Hunger Bars -->
       <div id="hud-stats">
         <div class="health-bar-container">
           <div id="health-fill"></div>
+        </div>
+        <div class="hunger-bar-container" style="width: 180px; height: 12px; background-color: rgba(9, 9, 11, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);">
+          <div id="hunger-fill" style="width: 100%; height: 100%; background: linear-gradient(to right, #f59e0b, #d97706); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1);"></div>
         </div>
       </div>
 
@@ -50,10 +54,44 @@
         <h1 id="menu-title">VOXELCRAFT</h1>
         <button class="btn" id="play-btn">Play Game</button>
         <button class="btn btn-secondary" id="settings-btn">World Options</button>
+        <button class="btn btn-secondary" id="multiplayer-btn" style="background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.4); color: #a7f3d0; margin-top: 5px;">👥 Multiplayer Mode</button>
         <button class="btn btn-secondary" id="controls-btn">Controls & Help</button>
         <button class="btn btn-secondary" id="pause-new-game-btn" style="background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; margin-top: 5px;">🆕 New Game (Start Fresh)</button>
         <div style="font-size: 10px; color: var(--color-text-dim); margin-top: 10px; font-family: monospace;">
           Created with HTML5 & Three.js
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer Modal -->
+    <div class="modal-overlay" id="multiplayer-modal">
+      <div class="modal-card" style="max-width: 440px;">
+        <div class="modal-header">
+          <h2>👥 Multiplayer Options</h2>
+          <button class="btn btn-secondary" id="close-multiplayer-btn" style="width: auto; padding: 6px 12px; font-family: sans-serif; font-weight: bold;">✕</button>
+        </div>
+        <div class="settings-group" style="gap: 15px;">
+          <!-- Host section -->
+          <div class="setting-item" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 15px; display: flex; flex-direction: column; gap: 6px;">
+            <h3 style="margin: 0; color: #60a5fa; font-size: 14px;">Host a Game</h3>
+            <p style="font-size: 11px; color: var(--color-text-dim); margin: 0 0 4px 0; line-height: 1.4;">Create a world and share the code/link with a friend to invite them.</p>
+            <button class="btn" id="host-game-btn" style="background: var(--color-primary); color: #fff; margin: 0;">Host New Game</button>
+            <div id="host-details" style="display: none; margin-top: 8px; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06);">
+              <div style="font-size: 12px; font-weight: bold; margin-bottom: 6px;">Server Code: <span id="server-code-display" style="color: #34d399; font-family: monospace; font-size: 14px; letter-spacing: 2px;">-----</span></div>
+              <button class="btn btn-secondary" id="copy-invite-link-btn" style="font-size: 11px; padding: 6px 10px; width: auto; height: auto; margin: 0;">📋 Copy Invite Link</button>
+              <div id="connection-status" style="font-size: 11px; color: #facc15; margin-top: 6px; font-weight: bold;">Waiting for player to join...</div>
+            </div>
+          </div>
+          <!-- Join section -->
+          <div class="setting-item" style="display: flex; flex-direction: column; gap: 6px;">
+            <h3 style="margin: 0; color: #34d399; font-size: 14px;">Join a Game</h3>
+            <p style="font-size: 11px; color: var(--color-text-dim); margin: 0 0 4px 0; line-height: 1.4;">Enter your friend's Server Code below to connect to their world.</p>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <input type="text" id="join-code-input" placeholder="Enter 5-digit code..." style="flex: 2; padding: 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff; font-family: monospace; text-align: center; font-size: 14px; height: 36px; box-sizing: border-box;">
+              <button class="btn" id="join-game-submit-btn" style="flex: 1; padding: 8px; margin: 0; background: #059669; color: #fff; height: 36px; font-size: 12px;">Connect</button>
+            </div>
+            <div id="join-status" style="font-size: 11px; color: #f87171; margin-top: 6px; font-weight: bold; display: none;"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -165,6 +203,12 @@
           <button class="btn" id="select-hand-right-btn" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; cursor: pointer; font-weight: bold; border-radius: 6px;">🫱 Right Hand Slot</button>
           <button class="btn btn-secondary" id="select-hand-left-btn" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px;">🫲 Left Hand Slot</button>
         </div>
+        <!-- Tab Selectors (Pips) -->
+        <div id="inventory-tabs" style="display: flex; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">
+          <button class="btn active-tab-btn" id="tab-btn-blocks" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🧱 Blocks & Weapons</button>
+          <button class="btn btn-secondary" id="tab-btn-farming" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🌾 Farming</button>
+          <button class="btn btn-secondary" id="tab-btn-pets" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🐾 Pets Eggs</button>
+        </div>
         <div style="font-size: 11px; color: var(--color-text-dim); margin-bottom: 8px;">
           Select a block to add to your chosen hand slot:
         </div>
@@ -177,6 +221,86 @@
       <div class="death-card">
         <h1 class="death-title">YOU DIED!</h1>
         <button class="btn btn-death" id="respawn-btn">Respawn</button>
+      </div>
+    </div>
+
+    <!-- Sniper Scope Overlay -->
+    <div id="sniper-scope">
+      <div class="scope-circle"></div>
+    </div>
+
+    <!-- Mobile Phone Slide-up UI Panel -->
+    <div id="mobile-phone-overlay">
+      <div class="phone-screen">
+        <div class="phone-header">
+          <span style="font-weight: 600;">9:41 AM</span>
+          <div style="display: flex; gap: 4px;">
+            <span>📶</span>
+            <span>🔋 100%</span>
+          </div>
+        </div>
+        
+        <div style="text-align: center; margin-bottom: 24px;">
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #818cf8; font-weight: 700;">VoxelOS</div>
+          <div style="font-size: 20px; font-weight: 800; margin-top: 4px; background: linear-gradient(90deg, #3b82f6, #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Emergency Call</div>
+        </div>
+        
+        <div class="phone-app-grid">
+          <div class="phone-app" id="phone-call-hospital">
+            <div class="phone-app-icon">🚑</div>
+            <div class="phone-app-name" style="color: #4ade80;">Hospital</div>
+            <div style="font-size: 9px; color: #94a3b8; margin-top: 4px;">Call Medical Aid</div>
+          </div>
+          
+          <div class="phone-app" id="phone-call-police">
+            <div class="phone-app-icon">🚓</div>
+            <div class="phone-app-name" style="color: #60a5fa;">Police</div>
+            <div style="font-size: 9px; color: #94a3b8; margin-top: 4px;">Call Police backup</div>
+          </div>
+        </div>
+
+        <div style="flex: 1;"></div>
+        
+        <div style="font-size: 9px; color: #64748b; text-align: center; margin-bottom: 12px; line-height: 1.4;">
+          Emergency calls will dispatch units to your exact location.
+        </div>
+
+        <div class="phone-home-button" id="phone-home-btn"></div>
+      </div>
+    </div>
+
+    <!-- Time Bomb Range Modal -->
+    <div id="bomb-range-modal" class="hidden" style="
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,25,0.7);
+      backdrop-filter: blur(8px);
+      z-index: 9000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', sans-serif;
+    ">
+      <div style="
+        width: 320px;
+        background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        border-radius: 20px;
+        padding: 24px;
+        text-align: center;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        color: #fff;
+      ">
+        <div style="font-size: 32px; margin-bottom: 8px;">💣</div>
+        <h3 style="margin: 0 0 10px; font-size: 16px; font-weight: 700;">Set Detonation Range</h3>
+        <p style="font-size: 11px; color: #94a3b8; margin: 0 0 16px;">Choose the explosion radius (in blocks) for your placed Time Bomb.</p>
+        
+        <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px;">
+          <input type="range" id="bomb-range-slider" min="5" max="35" value="15" style="width: 100%; cursor: pointer;" oninput="document.getElementById('bomb-range-value').innerText = this.value;"/>
+          <div style="font-size: 14px; font-weight: 800; color: #ef4444;"><span id="bomb-range-value">15</span> blocks radius</div>
+        </div>
+
+        <button class="btn" id="confirm-bomb-range-btn" style="width: 100%; background: #ef4444; border-color: #ef4444; color: #fff; padding: 10px; font-weight: bold; border-radius: 8px; cursor: pointer;">Set Range</button>
       </div>
     </div>
 

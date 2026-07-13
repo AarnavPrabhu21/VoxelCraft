@@ -30,6 +30,7 @@ export class UI {
     BlockType.WATER
   ];
   public activeSlotIndex = 0;
+  public hotbarCounts: number[] = Array(9).fill(64);
   private targetHandEquip: 'right' | 'left' = 'right';
 
   // UI elements
@@ -60,6 +61,7 @@ export class UI {
   // Callback triggers
   private onPlayCallback: (() => void) | null = null;
   private onSettingsChangeCallback: (() => void) | null = null;
+  private activeTab: 'blocks' | 'farming' | 'pets' = 'blocks';
 
   // FPS Counter
   private lastFpsTime = 0;
@@ -89,6 +91,43 @@ export class UI {
     this.gravityInput = document.getElementById('gravity-input') as HTMLInputElement;
     this.gravityVal = document.getElementById('gravity-val')!;
     this.flyModeCheckbox = document.getElementById('fly-checkbox') as HTMLInputElement;
+
+    // Bind tab clicks
+    const tabBlocks = document.getElementById('tab-btn-blocks') as HTMLButtonElement;
+    const tabFarming = document.getElementById('tab-btn-farming') as HTMLButtonElement;
+    const tabPets = document.getElementById('tab-btn-pets') as HTMLButtonElement;
+
+    const setTabActive = (tab: 'blocks' | 'farming' | 'pets') => {
+      this.activeTab = tab;
+      
+      [tabBlocks, tabFarming, tabPets].forEach(btn => {
+        if (btn) {
+          btn.classList.remove('active-tab-btn');
+          btn.classList.add('btn-secondary');
+          btn.style.background = 'rgba(255,255,255,0.06)';
+          btn.style.color = 'rgba(255,255,255,0.7)';
+          btn.style.borderColor = 'rgba(255,255,255,0.15)';
+        }
+      });
+
+      let activeBtn = tabBlocks;
+      if (tab === 'farming') activeBtn = tabFarming;
+      if (tab === 'pets') activeBtn = tabPets;
+
+      if (activeBtn) {
+        activeBtn.classList.remove('btn-secondary');
+        activeBtn.classList.add('active-tab-btn');
+        activeBtn.style.background = 'var(--color-primary)';
+        activeBtn.style.color = '#fff';
+        activeBtn.style.borderColor = 'var(--color-primary)';
+      }
+
+      this.renderInventory();
+    };
+
+    tabBlocks?.addEventListener('click', () => { audio.playClickSound(); setTabActive('blocks'); });
+    tabFarming?.addEventListener('click', () => { audio.playClickSound(); setTabActive('farming'); });
+    tabPets?.addEventListener('click', () => { audio.playClickSound(); setTabActive('pets'); });
 
     this.setupListeners();
     this.renderHotbar();
@@ -322,6 +361,36 @@ export class UI {
       icon.classList.add(`block-type-${blockId}`);
 
       slot.appendChild(icon);
+
+      // Render count badge if slot contains an item and count is greater than 1
+      if (blockId !== BlockType.AIR && (blockId as number) !== 0) {
+        // Weapons (Sword, Axe, Gun, RPG, etc.) shouldn't display numbers
+        const isWeapon = (
+          blockId === BlockType.SWORD ||
+          blockId === BlockType.GDHA ||
+          blockId === BlockType.GUN ||
+          blockId === BlockType.AK47 ||
+          blockId === BlockType.RPG ||
+          blockId === BlockType.AXE ||
+          blockId === BlockType.WATERING_CAN ||
+          blockId === BlockType.SNIPER ||
+          blockId === BlockType.DETONATOR ||
+          blockId === BlockType.MOBILE_PHONE
+        );
+
+        if (!isWeapon) {
+          const countBadge = document.createElement('div');
+          countBadge.style.position = 'absolute';
+          countBadge.style.bottom = '2px';
+          countBadge.style.right = '4px';
+          countBadge.style.fontSize = '10px';
+          countBadge.style.color = '#ffffff';
+          countBadge.style.fontWeight = '900';
+          countBadge.style.textShadow = '1px 1px 1px #000';
+          countBadge.innerText = this.hotbarCounts[i].toString();
+          slot.appendChild(countBadge);
+        }
+      }
       
       // Click slot to select it manually
       slot.addEventListener('click', () => {
@@ -374,7 +443,33 @@ export class UI {
       .map(id => parseInt(id) as BlockType)
       .filter(id => id !== BlockType.AIR);
 
-    availableBlocks.forEach(blockId => {
+    const filteredBlocks = availableBlocks.filter(blockId => {
+      const isPetEgg = (blockId >= BlockType.SPAWN_DOG && blockId <= BlockType.SPAWN_RAT);
+      
+      const isFarming = (
+        blockId === BlockType.APPLE ||
+        blockId === BlockType.APPLE_SEED ||
+        blockId === BlockType.WHEAT_SEED ||
+        blockId === BlockType.RICE_SEED ||
+        blockId === BlockType.MANGO_SEED ||
+        blockId === BlockType.WHEAT ||
+        blockId === BlockType.RICE ||
+        blockId === BlockType.MANGO ||
+        blockId === BlockType.CROP_SPROUT ||
+        blockId === BlockType.CROP_GROWING ||
+        blockId === BlockType.WATERING_CAN
+      );
+
+      if (this.activeTab === 'pets') {
+        return isPetEgg;
+      } else if (this.activeTab === 'farming') {
+        return isFarming;
+      } else {
+        return !isPetEgg && !isFarming;
+      }
+    });
+
+    filteredBlocks.forEach(blockId => {
       const cell = document.createElement('div');
       cell.classList.add('inventory-cell');
 
@@ -394,6 +489,7 @@ export class UI {
         audio.playClickSound();
         if (this.targetHandEquip === 'right') {
           this.hotbarSlots[this.activeSlotIndex] = blockId;
+          this.hotbarCounts[this.activeSlotIndex] = 64;
           this.renderHotbar();
           this.updateHUDBlockLabel();
         } else {
@@ -636,5 +732,82 @@ export class UI {
         banner.classList.add('hidden');
       }, 5000);
     }
+  }
+
+  // Survival Inventory Helper: Add broken blocks to inventory/hotbar
+  public addItemToHotbar(blockId: BlockType, amount: number = 1): void {
+    if (blockId === BlockType.AIR || (blockId as number) === 0) return;
+
+    // 1. Weapons shouldn't stack
+    const isWeapon = (
+      blockId === BlockType.SWORD ||
+      blockId === BlockType.GDHA ||
+      blockId === BlockType.GUN ||
+      blockId === BlockType.AK47 ||
+      blockId === BlockType.RPG ||
+      blockId === BlockType.AXE ||
+      blockId === BlockType.WATERING_CAN ||
+      blockId === BlockType.SNIPER ||
+      blockId === BlockType.DETONATOR ||
+      blockId === BlockType.MOBILE_PHONE
+    );
+
+    if (!isWeapon) {
+      // Check if item already exists in hotbar
+      for (let i = 0; i < 9; i++) {
+        if (this.hotbarSlots[i] === blockId) {
+          this.hotbarCounts[i] = Math.min(64, this.hotbarCounts[i] + amount);
+          this.renderHotbar();
+          return;
+        }
+      }
+    }
+
+    // 2. Find first empty slot
+    for (let i = 0; i < 9; i++) {
+      if (this.hotbarSlots[i] === BlockType.AIR || (this.hotbarSlots[i] as number) === 0) {
+        this.hotbarSlots[i] = blockId;
+        this.hotbarCounts[i] = amount;
+        this.renderHotbar();
+        this.updateHUDBlockLabel();
+        return;
+      }
+    }
+
+    // 3. Fallback: replace active slot if full
+    this.hotbarSlots[this.activeSlotIndex] = blockId;
+    this.hotbarCounts[this.activeSlotIndex] = amount;
+    this.renderHotbar();
+    this.updateHUDBlockLabel();
+  }
+
+  // Survival Inventory Helper: Decrement count when placing blocks
+  public consumeItemFromActiveSlot(): void {
+    const idx = this.activeSlotIndex;
+    const blockId = this.hotbarSlots[idx];
+    if (blockId === BlockType.AIR || (blockId as number) === 0) return;
+
+    // Weapons are never consumed
+    const isWeapon = (
+      blockId === BlockType.SWORD ||
+      blockId === BlockType.GDHA ||
+      blockId === BlockType.GUN ||
+      blockId === BlockType.AK47 ||
+      blockId === BlockType.RPG ||
+      blockId === BlockType.AXE ||
+      blockId === BlockType.WATERING_CAN ||
+      blockId === BlockType.SNIPER ||
+      blockId === BlockType.DETONATOR ||
+      blockId === BlockType.MOBILE_PHONE
+    );
+    if (isWeapon) return;
+
+    this.hotbarCounts[idx]--;
+    if (this.hotbarCounts[idx] <= 0) {
+      this.hotbarSlots[idx] = BlockType.AIR;
+      this.hotbarCounts[idx] = 0;
+    }
+    this.renderHotbar();
+    this.updateHUDBlockLabel();
   }
 }
