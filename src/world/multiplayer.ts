@@ -80,6 +80,7 @@ export class RemotePlayer {
   }
 
   public tick(_dt: number) {
+    // Smooth lerp on position/rotation
     this.mesh.position.lerp(this.targetPosition, 0.25);
     this.position.copy(this.mesh.position);
 
@@ -128,6 +129,9 @@ export class MultiplayerManager {
 
   private socket: WebSocket | null = null;
   private lastPositionSend = 0;
+  private isConnected = false;
+  private connectionTimeout: any = null;
+  private pingInterval: any = null;
 
   constructor(
     scene: THREE.Scene,
@@ -200,13 +204,14 @@ export class MultiplayerManager {
     this.world = newWorld;
   }
 
-  private getSocketUrl(): string {
+  private getSocketUrl(roomCode: string): string {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     if (isLocal) {
-      return `ws://${window.location.hostname}:8080`;
+      // Local Node WebSockets server
+      return `ws://${window.location.hostname}:8080/voxelcraft-${roomCode}`;
     } else {
-      return `${protocol}//${window.location.host}`;
+      // Free public global WebSockets broker (SocketsBay) - always online and firewall-free!
+      return `wss://socketsbay.com/wss/v2/1/voxelcraft-${roomCode}/`;
     }
   }
 
@@ -219,22 +224,21 @@ export class MultiplayerManager {
     }
   }
 
-  private connectWebSocket(onOpen: () => void, onError: (err: string) => void) {
-    if (this.socket) {
-      try { this.socket.close(); } catch (_e) {}
-    }
+  private connectWebSocket(roomCode: string, onOpen: () => void, onError: (err: string) => void) {
+    this.cleanupLobby();
 
-    const url = this.getSocketUrl();
-    console.log("[Multiplayer] Connecting WebSockets to:", url);
+    const url = this.getSocketUrl(roomCode);
+    console.log("[Multiplayer] Connecting WebSocket to URL:", url);
     this.socket = new WebSocket(url);
 
     this.socket.onopen = () => {
-      console.log("[Multiplayer] Connected to WebSocket Relay!");
+      console.log("[Multiplayer] Connected to WebSocket endpoint.");
       onOpen();
     };
 
-    this.socket.onerror = () => {
-      onError("Relay server offline.");
+    this.socket.onerror = (e) => {
+      console.error("[Multiplayer] WebSocket connection error:", e);
+      onError("Relay server offline or unreachable.");
     };
 
     this.socket.onmessage = (event) => {
@@ -247,7 +251,10 @@ export class MultiplayerManager {
     };
 
     this.socket.onclose = () => {
-      this.loginUI.showToast("🔌 Disconnected from multiplayer lobby.", "error");
+      console.log("[Multiplayer] Connection closed.");
+      if (this.isConnected) {
+        this.loginUI.showToast("🔌 Disconnected from multiplayer game.", "error");
+      }
       this.cleanupLobby();
     };
   }
@@ -256,6 +263,7 @@ export class MultiplayerManager {
     const serverCode = Math.floor(10000 + Math.random() * 90000).toString();
     this.serverCode = serverCode;
     this.isHost = true;
+    this.isConnected = false;
 
     const codeDisplay = document.getElementById('server-code-display');
     if (codeDisplay) codeDisplay.textContent = serverCode;
@@ -266,14 +274,17 @@ export class MultiplayerManager {
     const connStatus = document.getElementById('connection-status');
     if (connStatus) connStatus.textContent = "Connecting to lobby relay...";
 
-    this.connectWebSocket(
+    this.connectWebSocket(serverCode,
       () => {
-        this.socket?.send(JSON.stringify({
-          type: 'host',
-          room: serverCode
-        }));
-        if (connStatus) connStatus.textContent = "✅ Server ready! (Code: " + serverCode + ")";
+        if (connStatus) connStatus.textContent = "✅ Server ready! Waiting for guest... (Code: " + serverCode + ")";
         this.loginUI.showToast("🏡 Cloud lobby hosted successfully!", "success", 2000);
+
+        // Ping Guest presence to establish handshake
+        this.pingInterval = setInterval(() => {
+          if (this.socket && this.socket.readyState === WebSocket.OPEN && !this.isConnected) {
+            this.socket.send(JSON.stringify({ type: 'host_ping' }));
+          }
+        }, 1000);
       },
       (err) => {
         if (connStatus) connStatus.textContent = "❌ Failed: " + err;
@@ -288,13 +299,24 @@ export class MultiplayerManager {
       statusDiv.style.color = '#facc15';
       statusDiv.textContent = "Connecting to server " + code + "...";
     }
+    this.isHost = false;
+    this.isConnected = false;
 
-    this.connectWebSocket(
+    // Timeout guest connection attempt after 15 seconds
+    this.connectionTimeout = setTimeout(() => {
+      if (!this.isConnected) {
+        if (statusDiv) {
+          statusDiv.style.color = '#f87171';
+          statusDiv.textContent = "❌ Connection timed out. Make sure Host has clicked 'Host New Game'!";
+        }
+        this.cleanupLobby();
+      }
+    }, 15000);
+
+    this.connectWebSocket(code,
       () => {
-        this.socket?.send(JSON.stringify({
-          type: 'join',
-          room: code
-        }));
+        // Send join ping to host
+        this.socket?.send(JSON.stringify({ type: 'guest_ping' }));
       },
       (err) => {
         if (statusDiv) {
@@ -306,20 +328,17 @@ export class MultiplayerManager {
   }
 
   private handleMessage(msg: any) {
-    const statusDiv = document.getElementById('join-status');
     const connStatus = document.getElementById('connection-status');
 
-    if (msg.type === 'joined') {
-      this.isHost = false;
-      this.loginUI.showToast("👥 Connected to Host!", "success");
-      document.getElementById('multiplayer-modal')?.classList.remove('active');
-      
-      const menuOverlay = document.getElementById('menu-overlay');
-      if (menuOverlay) menuOverlay.style.display = 'none';
-      this.player.isLocked = true;
-      document.body.requestPointerLock();
+    if (msg.type === 'host_ping' && !this.isHost && !this.isConnected) {
+      // Guest responds to host ping to complete handshake
+      this.socket?.send(JSON.stringify({ type: 'guest_ping' }));
     }
-    else if (msg.type === 'guest_joined') {
+    else if (msg.type === 'guest_ping' && this.isHost && !this.isConnected) {
+      // Host receives guest ping, completes connection
+      this.isConnected = true;
+      clearInterval(this.pingInterval);
+
       this.loginUI.showToast("👥 Guest joined the game!", "success");
       if (connStatus) connStatus.textContent = "👥 Connected with Player!";
       document.getElementById('multiplayer-modal')?.classList.remove('active');
@@ -329,6 +348,7 @@ export class MultiplayerManager {
       this.player.isLocked = true;
       document.body.requestPointerLock();
 
+      // Synchronize world seed and blocks to guest
       const blocksRecord: Record<string, number> = {};
       this.world.modifiedBlocks.forEach((val, key) => {
         blocksRecord[key] = val;
@@ -340,9 +360,22 @@ export class MultiplayerManager {
         blocks: blocksRecord
       }));
     }
-    else if (msg.type === 'sync') {
+    else if (msg.type === 'sync' && !this.isHost && !this.isConnected) {
+      // Guest receives world synchronization from Host
+      this.isConnected = true;
+      if (this.connectionTimeout) {
+        clearTimeout(this.connectionTimeout);
+        this.connectionTimeout = null;
+      }
+
       this.loginUI.showToast("🌍 Synchronizing world with Host...", "info");
       this.onWorldSync(msg.seed, msg.blocks);
+
+      document.getElementById('multiplayer-modal')?.classList.remove('active');
+      const menuOverlay = document.getElementById('menu-overlay');
+      if (menuOverlay) menuOverlay.style.display = 'none';
+      this.player.isLocked = true;
+      document.body.requestPointerLock();
     }
     else if (msg.type === 'pos') {
       const [x, y, z, rotY, rotX, isMoving] = msg.data;
@@ -351,6 +384,7 @@ export class MultiplayerManager {
         this.remotePlayer.targetPosition.set(x, y, z);
         this.remotePlayer.mesh.position.set(x, y, z);
 
+        // Auto-teleport Guest to Host's coordinates upon initial join to prevent spawning far away
         if (!this.isHost) {
           this.player.teleport(x, y + 2, z);
           this.loginUI.showToast("⚡ Teleported to Host's location!", "success", 3000);
@@ -379,24 +413,30 @@ export class MultiplayerManager {
         audio.playPlaceSound();
       }
     }
-    else if (msg.type === 'host_disconnected' || msg.type === 'guest_disconnected') {
+    else if (msg.type === 'disconnected') {
       this.loginUI.showToast("🔌 Friend disconnected.", "error");
       this.cleanupLobby();
-    }
-    else if (msg.type === 'error') {
-      if (statusDiv) {
-        statusDiv.style.color = '#f87171';
-        statusDiv.textContent = "❌ " + msg.message;
-      }
     }
   }
 
   private cleanupLobby() {
+    if (this.connectionTimeout) {
+      clearTimeout(this.connectionTimeout);
+      this.connectionTimeout = null;
+    }
+    if (this.pingInterval) {
+      clearInterval(this.pingInterval);
+      this.pingInterval = null;
+    }
     if (this.remotePlayer) {
       this.remotePlayer.destroy(this.scene);
       this.remotePlayer = null;
     }
-    this.socket = null;
+    if (this.socket) {
+      try { this.socket.close(); } catch (_e) {}
+      this.socket = null;
+    }
+    this.isConnected = false;
   }
 
   public update(dt: number) {
@@ -404,9 +444,9 @@ export class MultiplayerManager {
       this.remotePlayer.tick(dt);
     }
 
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+    if (this.socket && this.socket.readyState === WebSocket.OPEN && this.isConnected) {
       const now = performance.now();
-      if (now - this.lastPositionSend > 40.0) {
+      if (now - this.lastPositionSend > 40.0) { // 25 updates per second
         this.lastPositionSend = now;
 
         const velocity = (this.player as any).velocity || new THREE.Vector3();
