@@ -5,6 +5,14 @@ import { BlockType } from './block';
 import { Zombie } from './zombie';
 import { Villager } from './villager';
 import { audio } from '../audio/audio';
+import { db } from '../auth/firebase';
+import {
+  doc,
+  setDoc,
+  getDoc,
+  updateDoc,
+  onSnapshot
+} from 'firebase/firestore';
 
 export class RemotePlayer {
   public mesh = new THREE.Group();
@@ -17,9 +25,17 @@ export class RemotePlayer {
   private leftLeg!: THREE.Group;
   private rightLeg!: THREE.Group;
 
+  public targetPosition = new THREE.Vector3();
+  public targetRotY = 0;
+  public targetRotX = 0;
+  public isMoving = false;
+
   constructor(scene: THREE.Scene) {
     this.buildMesh();
     scene.add(this.mesh);
+    
+    // Initialize target position to avoid starting at (0,0,0) before first update
+    this.targetPosition.copy(this.mesh.position);
   }
   
   private buildMesh() {
@@ -67,23 +83,33 @@ export class RemotePlayer {
   }
 
   public update(pos: THREE.Vector3, rotY: number, rotX: number, isMoving: boolean) {
-    this.position.copy(pos);
-    this.mesh.position.copy(pos);
-    this.mesh.rotation.y = rotY;
-    this.head.rotation.x = rotX;
+    this.targetPosition.copy(pos);
+    this.targetRotY = rotY;
+    this.targetRotX = rotX;
+    this.isMoving = isMoving;
+  }
+
+  public tick(_dt: number) {
+    // Smooth linear interpolation (lerping) for ultra-smooth movement on client-side
+    this.mesh.position.lerp(this.targetPosition, 0.2);
+    this.position.copy(this.mesh.position);
+
+    // Smooth rotation updates
+    this.mesh.rotation.y += (this.targetRotY - this.mesh.rotation.y) * 0.2;
+    this.head.rotation.x += (this.targetRotX - this.head.rotation.x) * 0.2;
 
     // Leg/Arm swing animation if moving
-    if (isMoving) {
+    if (this.isMoving) {
       const t = performance.now() * 0.012;
       this.leftLeg.rotation.x = Math.sin(t) * 0.55;
       this.rightLeg.rotation.x = -Math.sin(t) * 0.55;
       this.leftArm.rotation.x = -Math.sin(t) * 0.55;
       this.rightArm.rotation.x = Math.sin(t) * 0.55;
     } else {
-      this.leftLeg.rotation.x = 0;
-      this.rightLeg.rotation.x = 0;
-      this.leftArm.rotation.x = 0;
-      this.rightArm.rotation.x = 0;
+      this.leftLeg.rotation.x += (0 - this.leftLeg.rotation.x) * 0.2;
+      this.rightLeg.rotation.x += (0 - this.rightLeg.rotation.x) * 0.2;
+      this.leftArm.rotation.x += (0 - this.leftArm.rotation.x) * 0.2;
+      this.rightArm.rotation.x += (0 - this.rightArm.rotation.x) * 0.2;
     }
   }
 
@@ -102,49 +128,23 @@ export class RemotePlayer {
   }
 }
 
-const peerOptions = {
-  debug: 2,
-  config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
-      { urls: 'stun:stun3.l.google.com:19302' },
-      { urls: 'stun:stun4.l.google.com:19302' },
-      // Free TURN servers for NAT traversal (critical for cross-network play)
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
-      }
-    ]
-  }
-};
-
 export class MultiplayerManager {
   private scene: THREE.Scene;
   private world: World;
   private player: Player;
   private loginUI: any;
   private onWorldSync: (seed: number, modifiedBlocksRecord: Record<string, number>) => void;
-  private connectionTimeout: any = null;
 
-  public peer: any = null;
-  public conn: any = null;
   public isHost = false;
   public serverCode = '';
   public remotePlayer: RemotePlayer | null = null;
-  private lastSendTime = 0;
+
+  private lobbyDocRef: any = null;
+  private unsubscribeLobbyListener: (() => void) | null = null;
+  
+  private lastPositionSend = 0;
+  private lastPositionSentData: any = null;
+  private lastProcessedBlockTimestamp = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -221,16 +221,26 @@ export class MultiplayerManager {
     this.world = newWorld;
   }
 
-  public sendBlockChange(x: number, y: number, z: number, type: BlockType) {
-    if (this.conn && this.conn.open) {
-      this.conn.send({
-        type: 'block',
-        data: [x, y, z, type]
-      });
+  public async sendBlockChange(x: number, y: number, z: number, type: BlockType) {
+    if (this.lobbyDocRef) {
+      try {
+        await updateDoc(this.lobbyDocRef, {
+          lastBlockChange: {
+            x,
+            y,
+            z,
+            type,
+            sender: this.isHost ? 'host' : 'guest',
+            timestamp: Date.now()
+          }
+        });
+      } catch (err) {
+        console.error("Firestore block sync error:", err);
+      }
     }
   }
 
-  private startHost() {
+  private async startHost() {
     const serverCode = Math.floor(10000 + Math.random() * 90000).toString();
     this.serverCode = serverCode;
     this.isHost = true;
@@ -242,268 +252,248 @@ export class MultiplayerManager {
     if (hostDetails) hostDetails.style.display = 'block';
 
     const connStatus = document.getElementById('connection-status');
-    if (connStatus) connStatus.textContent = "Connecting to PeerJS server...";
+    if (connStatus) connStatus.textContent = "Creating cloud session...";
 
-    const Peer = (window as any).Peer;
-    if (!Peer) {
-      if (connStatus) connStatus.textContent = "❌ PeerJS script not loaded.";
+    if (!db) {
+      if (connStatus) connStatus.textContent = "❌ Firestore not configured.";
       return;
     }
 
-    // Destroy any previous peer
-    if (this.peer) {
-      try { this.peer.destroy(); } catch (_e) { /* ignore */ }
+    this.cleanupLobby();
+
+    // Map modified blocks Record
+    const blocksRecord: Record<string, number> = {};
+    this.world.modifiedBlocks.forEach((val, key) => {
+      blocksRecord[key] = val;
+    });
+
+    try {
+      this.lobbyDocRef = doc(db, 'multiplayer_lobbies', serverCode);
+      await setDoc(this.lobbyDocRef, {
+        seed: this.world.seed,
+        modifiedBlocks: blocksRecord,
+        hostLastActive: Date.now(),
+        guestLastActive: 0,
+        hostPos: [this.player.position.x, this.player.position.y, this.player.position.z, 0, 0, false],
+        guestPos: null,
+        lastBlockChange: null
+      });
+
+      if (connStatus) connStatus.textContent = "✅ Server ready! Waiting for guest to join... (Code: " + serverCode + ")";
+      this.loginUI.showToast("☁️ Cloud lobby created successfully!", "success", 2000);
+
+      // Listen to Guest activity
+      let guestAlreadyJoined = false;
+      this.unsubscribeLobbyListener = onSnapshot(this.lobbyDocRef, (docSnap: any) => {
+        if (!docSnap.exists()) return;
+        const data = docSnap.data() as any;
+
+        // Detect Guest join
+        if (data.guestLastActive > 0 && !guestAlreadyJoined) {
+          guestAlreadyJoined = true;
+          this.loginUI.showToast("👥 Guest joined the game!", "success");
+          if (connStatus) connStatus.textContent = "👥 Connected with Player!";
+          document.getElementById('multiplayer-modal')?.classList.remove('active');
+          
+          const menuOverlay = document.getElementById('menu-overlay');
+          if (menuOverlay) menuOverlay.style.display = 'none';
+          this.player.isLocked = true;
+          document.body.requestPointerLock();
+        }
+
+        // Apply Guest position
+        if (data.guestPos) {
+          const [gx, gy, gz, rotY, rotX, isMoving] = data.guestPos;
+          if (!this.remotePlayer) {
+            this.remotePlayer = new RemotePlayer(this.scene);
+            this.remotePlayer.targetPosition.set(gx, gy, gz);
+            this.remotePlayer.mesh.position.set(gx, gy, gz);
+          }
+          this.remotePlayer.update(new THREE.Vector3(gx, gy, gz), rotY, rotX, isMoving);
+        }
+
+        // Apply Guest block changes
+        if (data.lastBlockChange && data.lastBlockChange.sender === 'guest') {
+          const { x, y, z, type, timestamp } = data.lastBlockChange;
+          if (timestamp > this.lastProcessedBlockTimestamp) {
+            this.lastProcessedBlockTimestamp = timestamp;
+            this.applyRemoteBlockChange(x, y, z, type);
+          }
+        }
+      });
+
+    } catch (err: any) {
+      console.error("Firestore hosting error:", err);
+      if (connStatus) connStatus.textContent = "❌ Hosting failed: " + err.message;
     }
-
-    const peerId = serverCode;
-    console.log('🟢 HOST: Creating Peer with ID:', peerId);
-    this.peer = new Peer(peerId, peerOptions);
-
-    this.peer.on('open', (id: string) => {
-      console.log('🟢 HOST: Peer opened successfully with ID:', id);
-      if (connStatus) connStatus.textContent = "✅ Server ready! Waiting for players... (Code: " + serverCode + ")";
-    });
-
-    this.peer.on('error', (err: any) => {
-      console.error('🔴 HOST: PeerJS Error:', err.type, err);
-      if (err.type === 'unavailable-id') {
-        if (connStatus) connStatus.textContent = "❌ Code already in use. Please Host again.";
-      } else {
-        if (connStatus) connStatus.textContent = "❌ Connection error: " + err.type;
-      }
-    });
-
-    this.peer.on('connection', (conn: any) => {
-      console.log('🟢 HOST: Incoming connection from Guest!', conn.peer);
-      this.conn = conn;
-      this.setupConnectionHandlers(conn);
-    });
-
-    this.peer.on('disconnected', () => {
-      console.warn('🟡 HOST: Disconnected from signaling server. Attempting reconnect...');
-      if (connStatus) connStatus.textContent = "⚠️ Reconnecting to server...";
-      try { this.peer.reconnect(); } catch (_e) { /* ignore */ }
-    });
   }
 
-  private startGuest(code: string) {
+  private async startGuest(code: string) {
     const statusDiv = document.getElementById('join-status');
     if (statusDiv) {
       statusDiv.style.display = 'block';
       statusDiv.style.color = '#facc15';
-      statusDiv.textContent = "Connecting to Host server " + code + "...";
+      statusDiv.textContent = "Locating server " + code + "...";
     }
 
-    const Peer = (window as any).Peer;
-    if (!Peer) {
-      if (statusDiv) statusDiv.textContent = "❌ PeerJS script not loaded.";
+    if (!db) {
+      if (statusDiv) statusDiv.textContent = "❌ Firestore not configured.";
       return;
     }
 
-    // If connection was already pending, clean it up
-    if (this.connectionTimeout) {
-      clearTimeout(this.connectionTimeout);
-    }
-    if (this.peer) {
-      try { this.peer.destroy(); } catch (_e) { /* ignore */ }
-    }
+    this.cleanupLobby();
 
-    console.log('🔵 GUEST: Creating anonymous Peer...');
-    this.peer = new Peer(peerOptions);
-    this.isHost = false;
+    try {
+      this.lobbyDocRef = doc(db, 'multiplayer_lobbies', code);
+      const docSnap = await getDoc(this.lobbyDocRef);
 
-    let retryCount = 0;
-    const maxRetries = 3;
-
-    const attemptConnect = () => {
-      const targetId = code;
-      console.log(`🔵 GUEST: Attempting connection to ${targetId} (attempt ${retryCount + 1}/${maxRetries})...`);
-      if (statusDiv) {
-        statusDiv.style.color = '#facc15';
-        statusDiv.textContent = `Connecting to Host ${code}... (attempt ${retryCount + 1}/${maxRetries})`;
-      }
-
-      const conn = this.peer.connect(targetId);
-      this.conn = conn;
-
-      // Set a connection timeout (20 seconds per attempt)
-      this.connectionTimeout = setTimeout(() => {
-        if (this.conn && !this.conn.open) {
-          retryCount++;
-          console.warn(`🟡 GUEST: Connection attempt ${retryCount} timed out.`);
-          
-          if (retryCount < maxRetries) {
-            console.log('🔵 GUEST: Retrying connection...');
-            try { this.conn.close(); } catch (_e) { /* ignore */ }
-            this.conn = null;
-            attemptConnect();
-          } else {
-            console.error('🔴 GUEST: All connection attempts failed.');
-            if (statusDiv) {
-              statusDiv.style.color = '#f87171';
-              statusDiv.textContent = "❌ Connection timed out after " + maxRetries + " attempts. Ensure the Host has started the game and shared the correct code.";
-            }
-            try { this.conn.close(); } catch (_e) { /* ignore */ }
-            this.conn = null;
-          }
+      if (!docSnap.exists()) {
+        if (statusDiv) {
+          statusDiv.style.color = '#f87171';
+          statusDiv.textContent = "❌ Server not found. Ensure Host has started and shared the correct code.";
         }
-      }, 20000);
-
-      this.setupConnectionHandlers(conn);
-    };
-
-    this.peer.on('open', (id: string) => {
-      console.log('🔵 GUEST: Peer opened with ID:', id);
-      attemptConnect();
-    });
-
-    this.peer.on('error', (err: any) => {
-      console.error('🔴 GUEST: PeerJS Error:', err.type, err);
-      if (statusDiv) {
-        statusDiv.style.color = '#f87171';
-        if (err.type === 'peer-unavailable') {
-          retryCount++;
-          if (retryCount < maxRetries) {
-            console.log('🔵 GUEST: Host not found, retrying in 3 seconds...');
-            statusDiv.textContent = `Host not found. Retrying in 3s... (attempt ${retryCount + 1}/${maxRetries})`;
-            setTimeout(() => attemptConnect(), 3000);
-          } else {
-            statusDiv.textContent = "❌ Host not found after " + maxRetries + " attempts. Ensure Host has started and shared the correct 5-digit code!";
-          }
-        } else {
-          statusDiv.textContent = "❌ Connection failed: " + err.type;
-        }
-      }
-    });
-
-    this.peer.on('disconnected', () => {
-      console.warn('🟡 GUEST: Disconnected from signaling server. Attempting reconnect...');
-      try { this.peer.reconnect(); } catch (_e) { /* ignore */ }
-    });
-  }
-
-  private setupConnectionHandlers(conn: any) {
-    const statusDiv = document.getElementById('join-status');
-    const connStatus = document.getElementById('connection-status');
-
-    const handleOpen = () => {
-      if (this.connectionTimeout) {
-        clearTimeout(this.connectionTimeout);
-        this.connectionTimeout = null;
+        return;
       }
 
+      const data = docSnap.data() as any;
+      this.isHost = false;
+      this.serverCode = code;
+
+      if (statusDiv) statusDiv.textContent = "🌍 Synchronizing world with Host...";
+      this.onWorldSync(data.seed, data.modifiedBlocks);
+
+      // Set guest join state
+      await updateDoc(this.lobbyDocRef, {
+        guestLastActive: Date.now(),
+        guestPos: [this.player.position.x, this.player.position.y, this.player.position.z, 0, 0, false]
+      });
+
+      this.loginUI.showToast("👥 Connected to host server!", "success", 2000);
       document.getElementById('multiplayer-modal')?.classList.remove('active');
-      this.loginUI.showToast("👥 Connected to multiplayer game!", "success");
-
       const menuOverlay = document.getElementById('menu-overlay');
       if (menuOverlay) menuOverlay.style.display = 'none';
       this.player.isLocked = true;
       document.body.requestPointerLock();
 
-      if (this.isHost) {
-        // Send seed and modified blocks
-        const blocksRecord: Record<string, number> = {};
-        this.world.modifiedBlocks.forEach((val, key) => {
-          blocksRecord[key] = val;
-        });
+      // Listen to updates from Host
+      let firstPosReceived = false;
+      this.unsubscribeLobbyListener = onSnapshot(this.lobbyDocRef, (docSnap: any) => {
+        if (!docSnap.exists()) return;
+        const data = docSnap.data() as any;
 
-        conn.send({
-          type: 'sync',
-          seed: this.world.seed,
-          blocks: blocksRecord
-        });
+        // Apply Host position
+        if (data.hostPos) {
+          const [hx, hy, hz, rotY, rotX, isMoving] = data.hostPos;
+          if (!this.remotePlayer) {
+            this.remotePlayer = new RemotePlayer(this.scene);
+            this.remotePlayer.targetPosition.set(hx, hy, hz);
+            this.remotePlayer.mesh.position.set(hx, hy, hz);
 
-        if (connStatus) connStatus.textContent = "👥 Connected with Player!";
-      } else {
-        if (statusDiv) statusDiv.textContent = "👥 Connected!";
+            // Auto-teleport Guest to Host's coordinates upon initial join to prevent spawning far away
+            if (!firstPosReceived) {
+              firstPosReceived = true;
+              console.log("👥 First Host position received. Teleporting to:", hx, hy, hz);
+              this.player.teleport(hx, hy + 2, hz);
+              this.loginUI.showToast("⚡ Teleported to Host's location!", "success", 3000);
+            }
+          }
+          this.remotePlayer.update(new THREE.Vector3(hx, hy, hz), rotY, rotX, isMoving);
+        }
+
+        // Apply Host block changes
+        if (data.lastBlockChange && data.lastBlockChange.sender === 'host') {
+          const { x, y, z, type, timestamp } = data.lastBlockChange;
+          if (timestamp > this.lastProcessedBlockTimestamp) {
+            this.lastProcessedBlockTimestamp = timestamp;
+            this.applyRemoteBlockChange(x, y, z, type);
+          }
+        }
+      });
+
+    } catch (err: any) {
+      console.error("Firestore join error:", err);
+      if (statusDiv) {
+        statusDiv.style.color = '#f87171';
+        statusDiv.textContent = "❌ Connection failed: " + err.message;
       }
-    };
-
-    if (conn.open) {
-      handleOpen();
-    } else {
-      conn.on('open', handleOpen);
     }
-
-    conn.on('data', (data: any) => {
-      if (!data) return;
-
-      if (data.type !== 'pos') {
-        console.log("📡 Multiplayer Data Package Received:", data.type, data);
-      }
-
-      if (data.type === 'sync') {
-        this.loginUI.showToast("🌍 Synchronizing world with Host...", "info");
-        this.onWorldSync(data.seed, data.blocks);
-      } 
-      else if (data.type === 'pos') {
-        const [x, y, z, rotY, rotX, isMoving] = data.data;
-        if (!this.remotePlayer) {
-          this.remotePlayer = new RemotePlayer(this.scene);
-          
-          // Auto-teleport Guest to Host's coordinates upon initial join to prevent spawning far away
-          if (!this.isHost) {
-            console.log("👥 First Host position packet received. Teleporting Guest to Host coordinates:", x, y, z);
-            this.player.teleport(x, y + 2, z);
-            this.loginUI.showToast("⚡ Teleported to Host's location!", "success", 3000);
-          }
-        }
-        this.remotePlayer.update(new THREE.Vector3(x, y, z), rotY, rotX, isMoving);
-      } 
-      else if (data.type === 'block') {
-        const [bx, by, bz, blockType] = data.data;
-        this.world.setBlock(bx, by, bz, blockType, false, true);
-        if (blockType === BlockType.AIR) {
-          audio.playBreakSound();
-          for (let i = 0; i < 8; i++) {
-            // Spawn break particles locally
-            const particleGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
-            const mat = new THREE.MeshBasicMaterial({ color: 0x808080 });
-            const mesh = new THREE.Mesh(particleGeo, mat);
-            mesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
-            this.scene.add(mesh);
-            setTimeout(() => {
-              this.scene.remove(mesh);
-              particleGeo.dispose();
-              mat.dispose();
-            }, 800);
-          }
-        } else {
-          audio.playPlaceSound();
-        }
-      }
-    });
-
-    conn.on('close', () => {
-      this.loginUI.showToast("🔌 Remote player disconnected.", "error");
-      if (this.remotePlayer) {
-        this.remotePlayer.destroy(this.scene);
-        this.remotePlayer = null;
-      }
-      this.conn = null;
-    });
   }
 
-  public update(_dt: number) {
-    if (this.conn && this.conn.open) {
+  private applyRemoteBlockChange(bx: number, by: number, bz: number, blockType: BlockType) {
+    this.world.setBlock(bx, by, bz, blockType, false, true);
+    if (blockType === BlockType.AIR) {
+      audio.playBreakSound();
+      for (let i = 0; i < 8; i++) {
+        const particleGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+        const mat = new THREE.MeshBasicMaterial({ color: 0x808080 });
+        const mesh = new THREE.Mesh(particleGeo, mat);
+        mesh.position.set(bx + 0.5, by + 0.5, bz + 0.5);
+        this.scene.add(mesh);
+        setTimeout(() => {
+          this.scene.remove(mesh);
+          particleGeo.dispose();
+          mat.dispose();
+        }, 800);
+      }
+    } else {
+      audio.playPlaceSound();
+    }
+  }
+
+  private cleanupLobby() {
+    if (this.unsubscribeLobbyListener) {
+      this.unsubscribeLobbyListener();
+      this.unsubscribeLobbyListener = null;
+    }
+    if (this.remotePlayer) {
+      this.remotePlayer.destroy(this.scene);
+      this.remotePlayer = null;
+    }
+    this.lobbyDocRef = null;
+  }
+
+  public update(dt: number) {
+    // Smoothly tick remote player mesh interpolation
+    if (this.remotePlayer) {
+      this.remotePlayer.tick(dt);
+    }
+
+    // Sync local player position to Firestore (throttled to once every 150ms to respect quota)
+    if (this.lobbyDocRef) {
       const now = performance.now();
-      if (now - this.lastSendTime > 40.0) { // 25 times per second
-        this.lastSendTime = now;
+      if (now - this.lastPositionSend > 150.0) {
+        this.lastPositionSend = now;
 
         const velocity = (this.player as any).velocity || new THREE.Vector3();
         const isMoving = Math.abs(velocity.x) > 0.05 || Math.abs(velocity.z) > 0.05;
 
-        this.conn.send({
-          type: 'pos',
-          data: [
-            this.player.position.x,
-            this.player.position.y,
-            this.player.position.z,
-            this.player.camera.rotation.y,
-            this.player.camera.rotation.x,
-            isMoving
-          ]
-        });
+        const posData = [
+          parseFloat(this.player.position.x.toFixed(2)),
+          parseFloat(this.player.position.y.toFixed(2)),
+          parseFloat(this.player.position.z.toFixed(2)),
+          parseFloat(this.player.camera.rotation.y.toFixed(2)),
+          parseFloat(this.player.camera.rotation.x.toFixed(2)),
+          isMoving
+        ];
+
+        // Only send if the data has actually changed to save document writes
+        const currentDataStr = JSON.stringify(posData);
+        if (currentDataStr !== this.lastPositionSentData) {
+          this.lastPositionSentData = currentDataStr;
+
+          const updateObj: Record<string, any> = {};
+          if (this.isHost) {
+            updateObj.hostPos = posData;
+            updateObj.hostLastActive = Date.now();
+          } else {
+            updateObj.guestPos = posData;
+            updateObj.guestLastActive = Date.now();
+          }
+
+          updateDoc(this.lobbyDocRef, updateObj).catch(err => {
+            console.error("Firestore pos sync error:", err);
+          });
+        }
       }
     }
   }
