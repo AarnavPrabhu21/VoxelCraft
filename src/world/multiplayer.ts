@@ -255,7 +255,7 @@ export class MultiplayerManager {
       try { this.peer.destroy(); } catch (_e) { /* ignore */ }
     }
 
-    const peerId = 'vxc-' + serverCode;
+    const peerId = serverCode;
     console.log('🟢 HOST: Creating Peer with ID:', peerId);
     this.peer = new Peer(peerId, peerOptions);
 
@@ -316,7 +316,7 @@ export class MultiplayerManager {
     const maxRetries = 3;
 
     const attemptConnect = () => {
-      const targetId = 'vxc-' + code;
+      const targetId = code;
       console.log(`🔵 GUEST: Attempting connection to ${targetId} (attempt ${retryCount + 1}/${maxRetries})...`);
       if (statusDiv) {
         statusDiv.style.color = '#facc15';
