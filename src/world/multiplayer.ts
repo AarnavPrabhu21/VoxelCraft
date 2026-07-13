@@ -110,7 +110,23 @@ const peerOptions = {
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
       { urls: 'stun:stun3.l.google.com:19302' },
-      { urls: 'stun:stun4.l.google.com:19302' }
+      { urls: 'stun:stun4.l.google.com:19302' },
+      // Free TURN servers for NAT traversal (critical for cross-network play)
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
     ]
   }
 };
@@ -234,14 +250,22 @@ export class MultiplayerManager {
       return;
     }
 
-    this.peer = new Peer('vxc-' + serverCode, peerOptions);
+    // Destroy any previous peer
+    if (this.peer) {
+      try { this.peer.destroy(); } catch (_e) { /* ignore */ }
+    }
 
-    this.peer.on('open', () => {
-      if (connStatus) connStatus.textContent = "Waiting for players to join... (Code: " + serverCode + ")";
+    const peerId = 'vxc-' + serverCode;
+    console.log('🟢 HOST: Creating Peer with ID:', peerId);
+    this.peer = new Peer(peerId, peerOptions);
+
+    this.peer.on('open', (id: string) => {
+      console.log('🟢 HOST: Peer opened successfully with ID:', id);
+      if (connStatus) connStatus.textContent = "✅ Server ready! Waiting for players... (Code: " + serverCode + ")";
     });
 
     this.peer.on('error', (err: any) => {
-      console.error('PeerJS Host Error:', err);
+      console.error('🔴 HOST: PeerJS Error:', err.type, err);
       if (err.type === 'unavailable-id') {
         if (connStatus) connStatus.textContent = "❌ Code already in use. Please Host again.";
       } else {
@@ -250,8 +274,15 @@ export class MultiplayerManager {
     });
 
     this.peer.on('connection', (conn: any) => {
+      console.log('🟢 HOST: Incoming connection from Guest!', conn.peer);
       this.conn = conn;
       this.setupConnectionHandlers(conn);
+    });
+
+    this.peer.on('disconnected', () => {
+      console.warn('🟡 HOST: Disconnected from signaling server. Attempting reconnect...');
+      if (connStatus) connStatus.textContent = "⚠️ Reconnecting to server...";
+      try { this.peer.reconnect(); } catch (_e) { /* ignore */ }
     });
   }
 
@@ -273,40 +304,81 @@ export class MultiplayerManager {
     if (this.connectionTimeout) {
       clearTimeout(this.connectionTimeout);
     }
+    if (this.peer) {
+      try { this.peer.destroy(); } catch (_e) { /* ignore */ }
+    }
 
+    console.log('🔵 GUEST: Creating anonymous Peer...');
     this.peer = new Peer(peerOptions);
     this.isHost = false;
 
-    this.peer.on('open', () => {
-      const conn = this.peer.connect('vxc-' + code, { reliable: true });
+    let retryCount = 0;
+    const maxRetries = 3;
+
+    const attemptConnect = () => {
+      const targetId = 'vxc-' + code;
+      console.log(`🔵 GUEST: Attempting connection to ${targetId} (attempt ${retryCount + 1}/${maxRetries})...`);
+      if (statusDiv) {
+        statusDiv.style.color = '#facc15';
+        statusDiv.textContent = `Connecting to Host ${code}... (attempt ${retryCount + 1}/${maxRetries})`;
+      }
+
+      const conn = this.peer.connect(targetId);
       this.conn = conn;
 
-      // Set a connection timeout (10 seconds)
+      // Set a connection timeout (20 seconds per attempt)
       this.connectionTimeout = setTimeout(() => {
         if (this.conn && !this.conn.open) {
-          console.warn("Connection attempt timed out.");
-          if (statusDiv) {
-            statusDiv.style.color = '#f87171';
-            statusDiv.textContent = "❌ Connection timed out. Ensure the Host has started the game and shared the correct code.";
+          retryCount++;
+          console.warn(`🟡 GUEST: Connection attempt ${retryCount} timed out.`);
+          
+          if (retryCount < maxRetries) {
+            console.log('🔵 GUEST: Retrying connection...');
+            try { this.conn.close(); } catch (_e) { /* ignore */ }
+            this.conn = null;
+            attemptConnect();
+          } else {
+            console.error('🔴 GUEST: All connection attempts failed.');
+            if (statusDiv) {
+              statusDiv.style.color = '#f87171';
+              statusDiv.textContent = "❌ Connection timed out after " + maxRetries + " attempts. Ensure the Host has started the game and shared the correct code.";
+            }
+            try { this.conn.close(); } catch (_e) { /* ignore */ }
+            this.conn = null;
           }
-          this.conn.close();
-          this.conn = null;
         }
-      }, 10000);
+      }, 20000);
 
       this.setupConnectionHandlers(conn);
+    };
+
+    this.peer.on('open', (id: string) => {
+      console.log('🔵 GUEST: Peer opened with ID:', id);
+      attemptConnect();
     });
 
     this.peer.on('error', (err: any) => {
-      console.error('PeerJS Guest Error:', err);
+      console.error('🔴 GUEST: PeerJS Error:', err.type, err);
       if (statusDiv) {
         statusDiv.style.color = '#f87171';
         if (err.type === 'peer-unavailable') {
-          statusDiv.textContent = "❌ Host not found. Ensure Host has started and shared the correct 5-digit code!";
+          retryCount++;
+          if (retryCount < maxRetries) {
+            console.log('🔵 GUEST: Host not found, retrying in 3 seconds...');
+            statusDiv.textContent = `Host not found. Retrying in 3s... (attempt ${retryCount + 1}/${maxRetries})`;
+            setTimeout(() => attemptConnect(), 3000);
+          } else {
+            statusDiv.textContent = "❌ Host not found after " + maxRetries + " attempts. Ensure Host has started and shared the correct 5-digit code!";
+          }
         } else {
           statusDiv.textContent = "❌ Connection failed: " + err.type;
         }
       }
+    });
+
+    this.peer.on('disconnected', () => {
+      console.warn('🟡 GUEST: Disconnected from signaling server. Attempting reconnect...');
+      try { this.peer.reconnect(); } catch (_e) { /* ignore */ }
     });
   }
 
@@ -314,7 +386,7 @@ export class MultiplayerManager {
     const statusDiv = document.getElementById('join-status');
     const connStatus = document.getElementById('connection-status');
 
-    conn.on('open', () => {
+    const handleOpen = () => {
       if (this.connectionTimeout) {
         clearTimeout(this.connectionTimeout);
         this.connectionTimeout = null;
@@ -345,10 +417,20 @@ export class MultiplayerManager {
       } else {
         if (statusDiv) statusDiv.textContent = "👥 Connected!";
       }
-    });
+    };
+
+    if (conn.open) {
+      handleOpen();
+    } else {
+      conn.on('open', handleOpen);
+    }
 
     conn.on('data', (data: any) => {
       if (!data) return;
+
+      if (data.type !== 'pos') {
+        console.log("📡 Multiplayer Data Package Received:", data.type, data);
+      }
 
       if (data.type === 'sync') {
         this.loginUI.showToast("🌍 Synchronizing world with Host...", "info");
@@ -358,6 +440,13 @@ export class MultiplayerManager {
         const [x, y, z, rotY, rotX, isMoving] = data.data;
         if (!this.remotePlayer) {
           this.remotePlayer = new RemotePlayer(this.scene);
+          
+          // Auto-teleport Guest to Host's coordinates upon initial join to prevent spawning far away
+          if (!this.isHost) {
+            console.log("👥 First Host position packet received. Teleporting Guest to Host coordinates:", x, y, z);
+            this.player.teleport(x, y + 2, z);
+            this.loginUI.showToast("⚡ Teleported to Host's location!", "success", 3000);
+          }
         }
         this.remotePlayer.update(new THREE.Vector3(x, y, z), rotY, rotX, isMoving);
       } 

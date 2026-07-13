@@ -288,6 +288,7 @@ tpContainer.innerHTML = `
     <button class="tp-btn" id="tp-btn-village">🌾 Indian Village</button>
     <button class="tp-btn" id="tp-btn-city">🏢 Modern City</button>
     <button class="tp-btn" id="tp-btn-zombies">🧟 Zombie Zone</button>
+    <button class="tp-btn" id="tp-btn-friend" style="background: rgba(16, 185, 129, 0.85); border-color: rgba(52, 211, 153, 0.4); text-align: center; font-weight: bold;">👥 Teleport to Friend</button>
     <button class="tp-btn" id="btn-battle-mode" style="background: rgba(185, 28, 28, 0.85); border-color: rgba(239, 68, 68, 0.4); text-align: center; font-weight: bold;">⚔️ Battle Mode: OFF</button>
     <button class="tp-btn" id="btn-time-teleport" style="background: rgba(217, 119, 6, 0.85); border-color: rgba(245, 158, 11, 0.4); text-align: center; font-weight: bold;">⏳ Time: Day ➔ Night</button>
     <button class="tp-btn" id="btn-mixture-box" style="background: rgba(147, 51, 234, 0.85); border-color: rgba(168, 85, 247, 0.4); text-align: center; font-weight: bold;">🧪 Mixture Box</button>
@@ -613,6 +614,18 @@ document.getElementById('tp-btn-zombies')?.addEventListener('click', () => {
   player.flyMode = false;
   audio.playClickSound();
   showTpBanner("🧟 ZOMBIE ZONE");
+});
+document.getElementById('tp-btn-friend')?.addEventListener('click', () => {
+  audio.playClickSound();
+  if (mpManager && mpManager.remotePlayer) {
+    const pos = mpManager.remotePlayer.position;
+    world.loadChunksAroundSync(pos.x, pos.z, 2);
+    player.teleport(pos.x, pos.y + 2, pos.z);
+    player.flyMode = false;
+    showTpBanner("👥 FRIEND LOCATION");
+  } else {
+    loginUI.showToast("❌ No friend connected currently!", "error", 2000);
+  }
 });
 
 // Place zombies in the Zombie Zone (X: -100 to -10, Z: 10 to 100)
