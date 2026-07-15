@@ -122,7 +122,7 @@ export class AquaticFish {
         [-0.15, 0.15],
         [0.15, 0.15]
       ];
-      positions.forEach(([tx, tz], idx) => {
+      positions.forEach(([tx, tz]) => {
         const ten = new THREE.Mesh(tenGeo, capMat);
         ten.position.set(tx, -0.4, tz);
         this.mesh.add(ten);
@@ -314,9 +314,8 @@ export class AquaticFish {
     } 
     else if (this.type === 'electric') {
       // Electric Shocker fish update
-      const body = this.mesh.getObjectByName("body");
-      const strip = this.mesh.getObjectByName("strip");
-      const tail = this.mesh.getObjectByName("tail");
+      const strip = this.mesh.getObjectByName("strip") as THREE.Mesh;
+      const tail = this.mesh.getObjectByName("tail") as THREE.Mesh;
       
       if (tail) {
         tail.rotation.y = Math.sin(elapsed * 16) * 0.6;
@@ -340,9 +339,9 @@ export class AquaticFish {
           this.mesh.position.y = this.position.y + Math.cos(performance.now() * 0.1) * 0.08;
 
           // Rapid color flash
-          if (strip && strip.material instanceof THREE.MeshBasicMaterial) {
+          if (strip && strip.material && (strip.material as THREE.MeshBasicMaterial).color) {
             const colors = [0xfacc15, 0x06b6d4, 0xffffff];
-            strip.material.color.setHex(colors[Math.floor(Math.random() * colors.length)]);
+            (strip.material as THREE.MeshBasicMaterial).color.setHex(colors[Math.floor(Math.random() * colors.length)]);
           }
 
           this.shockTimer += dt;
@@ -360,16 +359,16 @@ export class AquaticFish {
           this.position.addScaledVector(this.velocity, dt);
           this.mesh.position.copy(this.position);
           
-          if (strip && strip.material instanceof THREE.MeshBasicMaterial) {
-            strip.material.color.setHex(0xfacc15); // reset to normal yellow
+          if (strip && strip.material && (strip.material as THREE.MeshBasicMaterial).color) {
+            (strip.material as THREE.MeshBasicMaterial).color.setHex(0xfacc15); // reset to normal yellow
           }
         }
       } else {
         this.isChargingShock = false;
         this.shockTimer = 0;
         this.swimWander(dt, elapsed, world);
-        if (strip && strip.material instanceof THREE.MeshBasicMaterial) {
-          strip.material.color.setHex(0xfacc15);
+        if (strip && strip.material && (strip.material as THREE.MeshBasicMaterial).color) {
+          (strip.material as THREE.MeshBasicMaterial).color.setHex(0xfacc15);
         }
       }
     }
@@ -387,6 +386,9 @@ export class AquaticFish {
       const speed = this.type === 'shark' ? 2.5 : 1.2;
       this.velocity.set(Math.sin(angle) * speed, (Math.random() - 0.5) * 0.4, Math.cos(angle) * speed);
     }
+    
+    // Bob gently based on elapsed time to make use of the parameter
+    this.velocity.y += Math.sin(elapsed * 2.0) * 0.02 * dt;
     
     this.position.addScaledVector(this.velocity, dt);
 

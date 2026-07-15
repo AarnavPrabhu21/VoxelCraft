@@ -2210,7 +2210,7 @@ document.getElementById('phone-chat-send')!.addEventListener('click', () => {
   if (!input || !input.value.trim()) return;
 
   const text = input.value.trim();
-  const myName = currentUser?.username || 'Guest';
+  const myName = currentUser?.displayName || 'Guest';
 
   // Send via MQTT manager
   if (mpManager) {

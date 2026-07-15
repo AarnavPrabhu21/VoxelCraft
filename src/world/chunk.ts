@@ -72,7 +72,7 @@ export function getBiomeHeight(wx: number, wz: number, biome: BiomeType, noise: 
 
 
 export interface IWorld {
-  getBlock(x: number, y: number, z: number): BlockType;
+  getBlock(x: number, y: number, z: number, forMeshing?: boolean): BlockType;
   isSolid(x: number, y: number, z: number): boolean;
   modifiedBlocks: Map<string, BlockType>;
   noise: ImprovedNoise;
