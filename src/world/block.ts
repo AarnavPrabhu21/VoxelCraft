@@ -62,7 +62,23 @@ export const BlockType = {
   WATERING_CAN: 57,
   SNIPER: 58,
   DETONATOR: 59,
-  MOBILE_PHONE: 60
+  MOBILE_PHONE: 60,
+  ELEVATOR_PULLEY: 61,
+  SCAFFOLDING: 62,
+  SLEDGEHAMMER: 63,
+  SAFETY_CONE: 64,
+  WARNING_BARRIER: 65,
+  HARD_HAT: 66,
+  NAME_PLATE: 67,
+  SPAWN_BULLDOZER: 68,
+  SPAWN_SPORTS_CAR: 69,
+  SPAWN_HELICOPTER: 70,
+  SPAWN_TANK: 71,
+  SPAWN_BOAT: 72,
+  SPAWN_AIRPLANE: 73,
+  OXYGEN_MASK: 74,
+  SPAWN_SUBMARINE: 75,
+  SEAWEED: 76
 } as const;
 
 export type BlockType = typeof BlockType[keyof typeof BlockType];
@@ -510,6 +526,118 @@ export const BLOCKS: Record<BlockType, BlockConfig> = {
     solid: false,
     transparent: true,
     textures: { top: 8, bottom: 8, left: 8, right: 8, front: 8, back: 8 }
+  },
+  [BlockType.ELEVATOR_PULLEY]: {
+    id: BlockType.ELEVATOR_PULLEY,
+    name: 'Elevator Pulley ⚙️',
+    solid: true,
+    transparent: true,
+    textures: { top: 53, bottom: 53, left: 53, right: 53, front: 53, back: 53 }
+  },
+  [BlockType.SCAFFOLDING]: {
+    id: BlockType.SCAFFOLDING,
+    name: 'Scaffolding 🪜',
+    solid: false, // Climbable ladder type
+    transparent: true,
+    textures: { top: 48, bottom: 48, left: 48, right: 48, front: 48, back: 48 }
+  },
+  [BlockType.SLEDGEHAMMER]: {
+    id: BlockType.SLEDGEHAMMER,
+    name: 'Sledgehammer 🔨',
+    solid: false,
+    transparent: true,
+    textures: { top: 49, bottom: 49, left: 49, right: 49, front: 49, back: 49 }
+  },
+  [BlockType.SAFETY_CONE]: {
+    id: BlockType.SAFETY_CONE,
+    name: 'Safety Cone 🚧',
+    solid: false,
+    transparent: true,
+    textures: { top: 50, bottom: 50, left: 50, right: 50, front: 50, back: 50 }
+  },
+  [BlockType.WARNING_BARRIER]: {
+    id: BlockType.WARNING_BARRIER,
+    name: 'Warning Barrier 🚷',
+    solid: true,
+    transparent: true,
+    textures: { top: 51, bottom: 51, left: 51, right: 51, front: 51, back: 51 }
+  },
+  [BlockType.HARD_HAT]: {
+    id: BlockType.HARD_HAT,
+    name: 'Hard Hat 🪖',
+    solid: false,
+    transparent: true,
+    textures: { top: 52, bottom: 52, left: 52, right: 52, front: 52, back: 52 }
+  },
+  [BlockType.NAME_PLATE]: {
+    id: BlockType.NAME_PLATE,
+    name: 'Custom Nameplate 🏷️',
+    solid: false,
+    transparent: true,
+    textures: { top: 53, bottom: 53, left: 53, right: 53, front: 53, back: 53 }
+  },
+  [BlockType.SPAWN_BULLDOZER]: {
+    id: BlockType.SPAWN_BULLDOZER,
+    name: 'Spawn Bulldozer 🚜',
+    solid: false,
+    transparent: true,
+    textures: { top: 54, bottom: 54, left: 54, right: 54, front: 54, back: 54 }
+  },
+  [BlockType.SPAWN_SPORTS_CAR]: {
+    id: BlockType.SPAWN_SPORTS_CAR,
+    name: 'Spawn Sports Car 🚗',
+    solid: false,
+    transparent: true,
+    textures: { top: 55, bottom: 55, left: 55, right: 55, front: 55, back: 55 }
+  },
+  [BlockType.SPAWN_HELICOPTER]: {
+    id: BlockType.SPAWN_HELICOPTER,
+    name: 'Spawn Helicopter 🚁',
+    solid: false,
+    transparent: true,
+    textures: { top: 56, bottom: 56, left: 56, right: 56, front: 56, back: 56 }
+  },
+  [BlockType.SPAWN_TANK]: {
+    id: BlockType.SPAWN_TANK,
+    name: 'Spawn Tank 🪖',
+    solid: false,
+    transparent: true,
+    textures: { top: 57, bottom: 57, left: 57, right: 57, front: 57, back: 57 }
+  },
+  [BlockType.SPAWN_BOAT]: {
+    id: BlockType.SPAWN_BOAT,
+    name: 'Spawn Boat 🚢',
+    solid: false,
+    transparent: true,
+    textures: { top: 58, bottom: 58, left: 58, right: 58, front: 58, back: 58 }
+  },
+  [BlockType.SPAWN_AIRPLANE]: {
+    id: BlockType.SPAWN_AIRPLANE,
+    name: 'Spawn Airplane ✈️',
+    solid: false,
+    transparent: true,
+    textures: { top: 59, bottom: 59, left: 59, right: 59, front: 59, back: 59 }
+  },
+  [BlockType.OXYGEN_MASK]: {
+    id: BlockType.OXYGEN_MASK,
+    name: 'Oxygen Mask 🤿',
+    solid: false,
+    transparent: true,
+    textures: { top: 43, bottom: 43, left: 43, right: 43, front: 43, back: 43 }
+  },
+  [BlockType.SPAWN_SUBMARINE]: {
+    id: BlockType.SPAWN_SUBMARINE,
+    name: 'Spawn Submarine 🛥️',
+    solid: false,
+    transparent: true,
+    textures: { top: 44, bottom: 44, left: 44, right: 44, front: 44, back: 44 }
+  },
+  [BlockType.SEAWEED]: {
+    id: BlockType.SEAWEED,
+    name: 'Seaweed 🌿',
+    solid: false,
+    transparent: true,
+    textures: { top: 45, bottom: 45, left: 45, right: 45, front: 45, back: 45 }
   }
 };
 
@@ -1092,6 +1220,148 @@ export function createTextureAtlas(): THREE.CanvasTexture {
   ctx.fillStyle = '#1e3a8a';
   ctx.fillRect(7 * 16 + 2, 7 * 16 + 8, 2, 4);
 
+  // ==========================================
+  // Construction Equipment Textures
+  // ==========================================
+
+  // Scaffolding (col 0, row 4)
+  const scx = 0 * 16;
+  const scy = 4 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(scx, scy, 16, 16);
+  ctx.fillStyle = '#ca8a04'; // yellow metal
+  ctx.strokeRect(scx + 1, scy + 1, 14, 14);
+  ctx.fillRect(scx + 1, scy + 1, 1, 14);
+  ctx.fillRect(scx + 14, scy + 1, 1, 14);
+  ctx.beginPath();
+  ctx.strokeStyle = '#ca8a04';
+  ctx.lineWidth = 1;
+  ctx.moveTo(scx + 1, scy + 1); ctx.lineTo(scx + 15, scy + 15);
+  ctx.moveTo(scx + 14, scy + 1); ctx.lineTo(scx + 1, scy + 15);
+  ctx.stroke();
+
+  // Sledgehammer (col 1, row 4)
+  const shx = 1 * 16;
+  const shy = 4 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(shx, shy, 16, 16);
+  ctx.fillStyle = '#78350f';
+  for (let i = 0; i < 11; i++) {
+    ctx.fillRect(shx + i + 1, shy + 14 - i, 1, 1);
+  }
+  ctx.fillStyle = '#4b5563';
+  ctx.fillRect(shx + 10, shy + 2, 5, 4);
+  ctx.fillStyle = '#374151';
+  ctx.fillRect(shx + 9, shy + 1, 6, 2);
+  ctx.fillRect(shx + 11, shy + 4, 3, 2);
+
+  // Safety Cone (col 2, row 4)
+  const sccx = 2 * 16;
+  const sccy = 4 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(sccx, sccy, 16, 16);
+  ctx.fillStyle = '#ea580c'; // bright orange
+  ctx.fillRect(sccx + 2, sccy + 13, 12, 2);
+  ctx.fillRect(sccx + 4, sccy + 9, 8, 4);
+  ctx.fillStyle = '#ffffff'; // white stripe
+  ctx.fillRect(sccx + 5, sccy + 6, 6, 3);
+  ctx.fillStyle = '#ea580c'; // top
+  ctx.fillRect(sccx + 6, sccy + 3, 4, 3);
+
+  // Warning Barrier (col 3, row 4)
+  const wbx = 3 * 16;
+  const wby = 4 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(wbx, wby, 16, 16);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(wbx + 1, wby + 2, 14, 12);
+  ctx.fillStyle = '#18181b';
+  for (let i = 0; i < 16; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(wbx + i, wby + 2);
+    ctx.lineTo(wbx + i + 4, wby + 14);
+    ctx.lineTo(wbx + i + 2, wby + 14);
+    ctx.lineTo(wbx + i - 2, wby + 2);
+    ctx.fill();
+  }
+
+  // Hard Hat (col 0, row 5)
+  const hhx = 0 * 16;
+  const hhy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(hhx, hhy, 16, 16);
+  ctx.fillStyle = '#eab308'; // bright yellow
+  ctx.fillRect(hhx + 3, hhy + 6, 10, 6); // dome
+  ctx.fillRect(hhx + 2, hhy + 11, 12, 2); // brim
+  ctx.fillStyle = '#ca8a04';
+  ctx.fillRect(hhx + 7, hhy + 5, 2, 6); // ridge
+  ctx.fillStyle = '#fef08a'; // highlight
+  ctx.fillRect(hhx + 5, hhy + 7, 2, 2);
+
+  // Elevator Pulley (col 1, row 5)
+  const epx = 1 * 16;
+  const epy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(epx, epy, 16, 16);
+  ctx.fillStyle = '#4b5563'; // outer ring
+  ctx.beginPath();
+  ctx.arc(epx + 8, epy + 8, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d1d5db'; // inner wheel
+  ctx.beginPath();
+  ctx.arc(epx + 8, epy + 8, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111827'; // center spindle
+  ctx.fillRect(epx + 7, epy + 7, 2, 2);
+
+  // Name Plate (col 2, row 5)
+  const npx = 2 * 16;
+  const npy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(npx, npy, 16, 16);
+  ctx.fillStyle = '#7c2d12'; // wood border
+  ctx.fillRect(npx + 1, npy + 3, 14, 10);
+  ctx.fillStyle = '#ffedd5'; // paper body
+  ctx.fillRect(npx + 2, npy + 4, 12, 8);
+  ctx.fillStyle = '#1e293b'; // written ink lines
+  ctx.fillRect(npx + 4, npy + 6, 8, 1);
+  ctx.fillRect(npx + 5, npy + 9, 6, 1);
+
+  // Oxygen Mask (col 3, row 5)
+  const omx = 3 * 16;
+  const omy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(omx, omy, 16, 16);
+  ctx.fillStyle = '#06b6d4'; // Cyan respirator cup
+  ctx.fillRect(omx + 5, omy + 6, 6, 6);
+  ctx.fillStyle = '#ffffff'; // White air filter canisters on sides
+  ctx.fillRect(omx + 3, omy + 8, 2, 3);
+  ctx.fillRect(omx + 11, omy + 8, 2, 3);
+  ctx.fillStyle = '#1e293b'; // Dark straps
+  ctx.fillRect(omx + 1, omy + 5, 4, 1);
+  ctx.fillRect(omx + 11, omy + 5, 4, 1);
+
+  // Spawn Submarine (col 4, row 5)
+  const ssx = 4 * 16;
+  const ssy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(ssx, ssy, 16, 16);
+  ctx.fillStyle = '#eab308'; // yellow body
+  ctx.fillRect(ssx + 3, ssy + 6, 10, 5);
+  ctx.fillStyle = '#1e293b'; // black tower
+  ctx.fillRect(ssx + 7, ssy + 3, 3, 3);
+
+  // Seaweed (col 5, row 5)
+  const swx = 5 * 16;
+  const swy = 5 * 16;
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(swx, swy, 16, 16);
+  ctx.fillStyle = '#22c55e'; // Bright green blades
+  ctx.fillRect(swx + 4, swy + 2, 2, 14);
+  ctx.fillRect(swx + 10, swy + 4, 2, 12);
+  ctx.fillStyle = '#15803d'; // Dark green shade
+  ctx.fillRect(swx + 7, swy + 7, 2, 9);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
@@ -1115,7 +1385,10 @@ export function getFaceUVs(blockId: BlockType, face: keyof BlockConfig['textures
   // Calculate col and row based on our index mapping
   let col = 0;
   let row = 0;
-  if (textureIndex < 16) {
+  if (textureIndex >= 48) {
+    col = (textureIndex - 48) % 4;
+    row = 4 + Math.floor((textureIndex - 48) / 4);
+  } else if (textureIndex < 16) {
     col = textureIndex % 4;
     row = Math.floor(textureIndex / 4);
   } else {

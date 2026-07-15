@@ -25,6 +25,7 @@ import {
   doc,
   setDoc,
   getDoc,
+  deleteDoc,
   type Firestore
 } from 'firebase/firestore';
 
@@ -53,4 +54,4 @@ if (IS_CONFIGURED) {
 }
 
 export { auth, db, provider, IS_CONFIGURED, type User };
-export { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, doc, setDoc, getDoc };
+export { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, doc, setDoc, getDoc, deleteDoc };

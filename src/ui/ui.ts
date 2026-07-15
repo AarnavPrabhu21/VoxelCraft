@@ -61,7 +61,17 @@ export class UI {
   // Callback triggers
   private onPlayCallback: (() => void) | null = null;
   private onSettingsChangeCallback: (() => void) | null = null;
-  private activeTab: 'blocks' | 'farming' | 'pets' = 'blocks';
+  private activeTab: 'blocks' | 'farming' | 'pets' | 'nameplate' | 'vehicles' = 'blocks';
+
+  public currentNameplateDesign = {
+    text: "Base Entrance",
+    shape: "rectangle",
+    width: 1.5,
+    height: 0.6,
+    thickness: 0.15,
+    textColor: "#ffffff",
+    bgColor: "#1e1b4b"
+  };
 
   // FPS Counter
   private lastFpsTime = 0;
@@ -96,11 +106,13 @@ export class UI {
     const tabBlocks = document.getElementById('tab-btn-blocks') as HTMLButtonElement;
     const tabFarming = document.getElementById('tab-btn-farming') as HTMLButtonElement;
     const tabPets = document.getElementById('tab-btn-pets') as HTMLButtonElement;
+    const tabNameplate = document.getElementById('tab-btn-nameplate') as HTMLButtonElement;
+    const tabVehicles = document.getElementById('tab-btn-vehicles') as HTMLButtonElement;
 
-    const setTabActive = (tab: 'blocks' | 'farming' | 'pets') => {
+    const setTabActive = (tab: 'blocks' | 'farming' | 'pets' | 'nameplate' | 'vehicles') => {
       this.activeTab = tab;
       
-      [tabBlocks, tabFarming, tabPets].forEach(btn => {
+      [tabBlocks, tabFarming, tabPets, tabNameplate, tabVehicles].forEach(btn => {
         if (btn) {
           btn.classList.remove('active-tab-btn');
           btn.classList.add('btn-secondary');
@@ -113,6 +125,8 @@ export class UI {
       let activeBtn = tabBlocks;
       if (tab === 'farming') activeBtn = tabFarming;
       if (tab === 'pets') activeBtn = tabPets;
+      if (tab === 'nameplate') activeBtn = tabNameplate;
+      if (tab === 'vehicles') activeBtn = tabVehicles;
 
       if (activeBtn) {
         activeBtn.classList.remove('btn-secondary');
@@ -122,12 +136,24 @@ export class UI {
         activeBtn.style.borderColor = 'var(--color-primary)';
       }
 
-      this.renderInventory();
+      // Toggle display of grid vs custom designer
+      const gridContainer = document.getElementById('inventory-grid-container')!;
+      const designerPanel = document.getElementById('nameplate-designer-panel')!;
+      if (tab === 'nameplate') {
+        gridContainer.classList.add('hidden');
+        designerPanel.classList.remove('hidden');
+      } else {
+        gridContainer.classList.remove('hidden');
+        designerPanel.classList.add('hidden');
+        this.renderInventory();
+      }
     };
 
     tabBlocks?.addEventListener('click', () => { audio.playClickSound(); setTabActive('blocks'); });
     tabFarming?.addEventListener('click', () => { audio.playClickSound(); setTabActive('farming'); });
     tabPets?.addEventListener('click', () => { audio.playClickSound(); setTabActive('pets'); });
+    tabNameplate?.addEventListener('click', () => { audio.playClickSound(); setTabActive('nameplate'); });
+    tabVehicles?.addEventListener('click', () => { audio.playClickSound(); setTabActive('vehicles'); });
 
     this.setupListeners();
     this.renderHotbar();
@@ -240,10 +266,75 @@ export class UI {
       if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
     });
 
+    const sheetsUrlInput = document.getElementById('sheets-url-input') as HTMLInputElement;
+    if (sheetsUrlInput) {
+      sheetsUrlInput.value = localStorage.getItem('voxelcraft_sheets_url') || 'https://script.google.com/macros/s/AKfycbwga-_2lMrdKNERMIRNZzpZ_TJnPl2v1D2JaiUuzXqb5hK_6Iyb3zPLBf0-cXyYyhE7/exec';
+      sheetsUrlInput.addEventListener('input', () => {
+        localStorage.setItem('voxelcraft_sheets_url', sheetsUrlInput.value.trim());
+      });
+    }
+
+    // Nameplate designer UI logic
+    const npShapeSelect = document.getElementById('np-shape-select') as HTMLSelectElement;
+    const npCustomDims = document.getElementById('np-custom-dimensions') as HTMLElement;
+    npShapeSelect?.addEventListener('change', () => {
+      if (npShapeSelect.value === 'custom') {
+        npCustomDims.style.display = 'flex';
+      } else {
+        npCustomDims.style.display = 'none';
+      }
+    });
+
+    const npCraftBtn = document.getElementById('np-craft-btn');
+    npCraftBtn?.addEventListener('click', () => {
+      audio.playClickSound();
+      
+      const txtInput = document.getElementById('np-text-input') as HTMLInputElement;
+      const wInput = document.getElementById('np-custom-w') as HTMLInputElement;
+      const hInput = document.getElementById('np-custom-h') as HTMLInputElement;
+      const tInput = document.getElementById('np-custom-t') as HTMLInputElement;
+
+      const textColorInput = document.getElementById('np-text-color') as HTMLInputElement;
+      const bgColorInput = document.getElementById('np-bg-color') as HTMLInputElement;
+
+      this.currentNameplateDesign = {
+        text: txtInput?.value || "Base Entrance",
+        shape: npShapeSelect?.value || "rectangle",
+        width: parseFloat(wInput?.value) || 1.5,
+        height: parseFloat(hInput?.value) || 0.6,
+        thickness: parseFloat(tInput?.value) || 0.15,
+        textColor: textColorInput?.value || "#ffffff",
+        bgColor: bgColorInput?.value || "#1e1b4b"
+      };
+
+      // Equip NAME_PLATE in selected hand
+      const blockId = BlockType.NAME_PLATE;
+      if (this.targetHandEquip === 'right') {
+        this.hotbarSlots[this.activeSlotIndex] = blockId;
+        this.hotbarCounts[this.activeSlotIndex] = 64;
+        this.renderHotbar();
+        this.updateHUDBlockLabel();
+      } else {
+        this.leftHandBlock = blockId;
+        this.updateHandLabels();
+      }
+
+      this.toggleInventory(); // Close inventory to place it!
+      
+      // Notify player
+      let banner = document.getElementById('pet-mode-banner');
+      if (banner) {
+        banner.className = 'follow';
+        banner.textContent = `🏷️ Custom Nameplate Prepared! Place it now.`;
+        banner.style.opacity = '1';
+        setTimeout(() => { if (banner) banner.style.opacity = '0'; }, 2200);
+      }
+    });
+
     // 5. Hotbar Selection via Number Keys (1-9) and toggles
     window.addEventListener('keydown', (e) => {
       // Ignore if user is typing inside an input field
-      if (document.activeElement instanceof HTMLInputElement) return;
+      if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement) return;
 
       const isInventoryOpen = !this.inventoryOverlay.classList.contains('hidden');
       const isMenuOpen = !this.overlay.classList.contains('hidden');
@@ -457,15 +548,28 @@ export class UI {
         blockId === BlockType.MANGO ||
         blockId === BlockType.CROP_SPROUT ||
         blockId === BlockType.CROP_GROWING ||
-        blockId === BlockType.WATERING_CAN
+        blockId === BlockType.WATERING_CAN ||
+        blockId === BlockType.SEAWEED
+      );
+
+      const isVehicle = (
+        blockId === BlockType.SPAWN_BULLDOZER ||
+        blockId === BlockType.SPAWN_SPORTS_CAR ||
+        blockId === BlockType.SPAWN_HELICOPTER ||
+        blockId === BlockType.SPAWN_TANK ||
+        blockId === BlockType.SPAWN_BOAT ||
+        blockId === BlockType.SPAWN_AIRPLANE ||
+        blockId === BlockType.SPAWN_SUBMARINE
       );
 
       if (this.activeTab === 'pets') {
         return isPetEgg;
       } else if (this.activeTab === 'farming') {
         return isFarming;
+      } else if (this.activeTab === 'vehicles') {
+        return isVehicle;
       } else {
-        return !isPetEgg && !isFarming;
+        return !isPetEgg && !isFarming && !isVehicle && blockId !== BlockType.NAME_PLATE;
       }
     });
 

@@ -12,6 +12,10 @@
     <div id="hud" class="hidden">
       <!-- Damage screen flash -->
       <div id="damage-flash"></div>
+      <!-- Water swim deep overlay -->
+      <div id="water-overlay" style="display: none; position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background: linear-gradient(135deg, rgba(14, 165, 233, 0.45) 0%, rgba(2, 132, 199, 0.6) 100%); backdrop-filter: blur(1px); z-index: 7; pointer-events: none;"></div>
+      <!-- Electric shock overlay -->
+      <div id="shock-flash" style="display: none; position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(254, 240, 138, 0.65); z-index: 8; pointer-events: none;"></div>
 
       <!-- Radar Compass pointer -->
       <div id="radar-compass">
@@ -42,6 +46,11 @@
         <div class="hunger-bar-container" style="width: 180px; height: 12px; background-color: rgba(9, 9, 11, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);">
           <div id="hunger-fill" style="width: 100%; height: 100%; background: linear-gradient(to right, #f59e0b, #d97706); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1);"></div>
         </div>
+      </div>
+
+      <!-- HUD Oxygen Bar -->
+      <div id="oxygen-bar-container" style="display: none; position: absolute; bottom: 104px; left: 50%; transform: translateX(-50%); width: 180px; height: 12px; background-color: rgba(9, 9, 11, 0.7); border: 1px solid rgba(6, 182, 212, 0.35); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); z-index: 6; pointer-events: none;">
+        <div id="oxygen-fill" style="width: 100%; height: 100%; background: linear-gradient(to right, #06b6d4, #0891b2); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1);"></div>
       </div>
 
       <!-- Bottom Hotbar -->
@@ -128,6 +137,21 @@
               <span>Enable Fly Mode (Key: F)</span>
             </label>
           </div>
+          <div class="setting-item" style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 12px; margin-top: 12px;">
+            <label for="sheets-url-input">Google Sheets Sync URL</label>
+            <input type="text" id="sheets-url-input" placeholder="https://script.google.com/macros/s/.../exec" style="
+              width: 100%;
+              background: rgba(10,10,20,0.8);
+              border: 1px solid rgba(99,102,241,0.4);
+              border-radius: 6px;
+              color: #fff;
+              padding: 8px;
+              font-size: 11px;
+              box-sizing: border-box;
+              margin-top: 4px;
+            ">
+            <span style="font-size: 9px; color: rgba(255,255,255,0.35);">Live-syncs progress to sheet & enables secret key rollbacks.</span>
+          </div>
         </div>
       </div>
     </div>
@@ -208,11 +232,150 @@
           <button class="btn active-tab-btn" id="tab-btn-blocks" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🧱 Blocks & Weapons</button>
           <button class="btn btn-secondary" id="tab-btn-farming" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🌾 Farming</button>
           <button class="btn btn-secondary" id="tab-btn-pets" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🐾 Pets Eggs</button>
+          <button class="btn btn-secondary" id="tab-btn-nameplate" style="flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🏷️ Nameplate</button>
+          <button class="btn btn-secondary" id="tab-btn-vehicles" style="display: none; flex: 1; font-size: 11px; padding: 8px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); cursor: pointer; font-weight: bold; border-radius: 6px; margin: 0;">🚗 Vehicles</button>
         </div>
-        <div style="font-size: 11px; color: var(--color-text-dim); margin-bottom: 8px;">
-          Select a block to add to your chosen hand slot:
+        <div id="inventory-grid-container">
+          <div style="font-size: 11px; color: var(--color-text-dim); margin-bottom: 8px;">
+            Select a block to add to your chosen hand slot:
+          </div>
+          <div class="inventory-grid" id="inventory-grid"></div>
         </div>
-        <div class="inventory-grid" id="inventory-grid"></div>
+
+        <!-- Nameplate Designer Tab Panel -->
+        <div id="nameplate-designer-panel" class="hidden" style="
+          background: rgba(255,255,255,0.03);
+          border: 1px solid rgba(255,255,255,0.1);
+          border-radius: 12px;
+          padding: 16px;
+          margin-top: 8px;
+          text-align: left;
+        ">
+          <h3 style="margin-top: 0; font-size: 14px; color: #fbbf24; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">🏷️ Custom Nameplate Designer</h3>
+          
+          <div style="margin-bottom: 12px;">
+            <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Text / Name on Plate:</label>
+            <input type="text" id="np-text-input" value="Base Entrance" style="
+              width: 100%;
+              background: rgba(10,10,20,0.8);
+              border: 1px solid rgba(99,102,241,0.4);
+              border-radius: 6px;
+              color: #fff;
+              padding: 8px;
+              font-size: 13px;
+              box-sizing: border-box;
+            " />
+          </div>
+
+          <div style="margin-bottom: 12px; display: flex; gap: 10px;">
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Plate Shape:</label>
+              <select id="np-shape-select" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                color: #fff;
+                padding: 8px;
+                font-size: 13px;
+                box-sizing: border-box;
+                cursor: pointer;
+              ">
+                <option value="square">Square ⏹️</option>
+                <option value="rectangle" selected>Rectangle ▮</option>
+                <option value="triangle">Triangle ▲</option>
+                <option value="custom">Custom Size 📐</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 12px; display: flex; gap: 10px;">
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Text Color:</label>
+              <input type="color" id="np-text-color" value="#ffffff" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                height: 34px;
+                padding: 2px;
+                box-sizing: border-box;
+                cursor: pointer;
+              " />
+            </div>
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Board Color:</label>
+              <input type="color" id="np-bg-color" value="#1e1b4b" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                height: 34px;
+                padding: 2px;
+                box-sizing: border-box;
+                cursor: pointer;
+              " />
+            </div>
+          </div>
+
+          <!-- Custom Dimensions (only visible when 'custom' shape is selected) -->
+          <div id="np-custom-dimensions" style="display: none; gap: 8px; margin-bottom: 12px;">
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 10px; color: #94a3b8; margin-bottom: 4px;">Width:</label>
+              <input type="number" id="np-custom-w" value="1.5" min="0.2" max="4.0" step="0.1" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                color: #fff;
+                padding: 6px;
+                font-size: 12px;
+                box-sizing: border-box;
+              " />
+            </div>
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 10px; color: #94a3b8; margin-bottom: 4px;">Height:</label>
+              <input type="number" id="np-custom-h" value="0.6" min="0.2" max="4.0" step="0.1" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                color: #fff;
+                padding: 6px;
+                font-size: 12px;
+                box-sizing: border-box;
+              " />
+            </div>
+            <div style="flex: 1;">
+              <label style="display: block; font-size: 10px; color: #94a3b8; margin-bottom: 4px;">Thickness:</label>
+              <input type="number" id="np-custom-t" value="0.15" min="0.05" max="1.0" step="0.05" style="
+                width: 100%;
+                background: rgba(10,10,20,0.8);
+                border: 1px solid rgba(99,102,241,0.4);
+                border-radius: 6px;
+                color: #fff;
+                padding: 6px;
+                font-size: 12px;
+                box-sizing: border-box;
+              " />
+            </div>
+          </div>
+
+          <button id="np-craft-btn" style="
+            width: 100%;
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(217, 119, 6, 0.3);
+            transition: all 0.2s;
+            text-align: center;
+          " onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">🛠️ Create Custom Nameplate</button>
+        </div>
       </div>
     </div>
 
@@ -231,7 +394,8 @@
 
     <!-- Mobile Phone Slide-up UI Panel -->
     <div id="mobile-phone-overlay">
-      <div class="phone-screen">
+      <div class="phone-screen" style="display: flex; flex-direction: column; height: 100%;">
+        <!-- Status Bar -->
         <div class="phone-header">
           <span style="font-weight: 600;">9:41 AM</span>
           <div style="display: flex; gap: 4px;">
@@ -240,29 +404,193 @@
           </div>
         </div>
         
-        <div style="text-align: center; margin-bottom: 24px;">
-          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #818cf8; font-weight: 700;">VoxelOS</div>
-          <div style="font-size: 20px; font-weight: 800; margin-top: 4px; background: linear-gradient(90deg, #3b82f6, #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Emergency Call</div>
-        </div>
-        
-        <div class="phone-app-grid">
-          <div class="phone-app" id="phone-call-hospital">
-            <div class="phone-app-icon">🚑</div>
-            <div class="phone-app-name" style="color: #4ade80;">Hospital</div>
-            <div style="font-size: 9px; color: #94a3b8; margin-top: 4px;">Call Medical Aid</div>
+        <!-- HOME SCREEN -->
+        <div id="phone-home-screen" style="display: flex; flex-direction: column; flex: 1;">
+          <div style="text-align: center; margin-bottom: 16px;">
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #818cf8; font-weight: 700;">VoxelOS</div>
+            <div style="font-size: 20px; font-weight: 800; margin-top: 4px; background: linear-gradient(90deg, #3b82f6, #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Mobile Center</div>
           </div>
           
-          <div class="phone-app" id="phone-call-police">
-            <div class="phone-app-icon">🚓</div>
-            <div class="phone-app-name" style="color: #60a5fa;">Police</div>
-            <div style="font-size: 9px; color: #94a3b8; margin-top: 4px;">Call Police backup</div>
+          <div class="phone-app-grid">
+            <div class="phone-app" id="phone-call-hospital">
+              <div class="phone-app-icon">🚑</div>
+              <div class="phone-app-name" style="color: #4ade80; font-size: 10px;">Hospital</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Medical Aid</div>
+            </div>
+            
+            <div class="phone-app" id="phone-call-police">
+              <div class="phone-app-icon">🚓</div>
+              <div class="phone-app-name" style="color: #60a5fa; font-size: 10px;">Police</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Police Squad</div>
+            </div>
+
+            <div class="phone-app" id="phone-app-vehicles">
+              <div class="phone-app-icon">🏎️</div>
+              <div class="phone-app-name" style="color: #fbbf24; font-size: 10px;">Vehicles</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Request Ride</div>
+            </div>
+
+            <div class="phone-app" id="phone-app-youtube">
+              <div class="phone-app-icon">📺</div>
+              <div class="phone-app-name" style="color: #f87171; font-size: 10px;">YouTube</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Watch Channel</div>
+            </div>
+
+            <div class="phone-app" id="phone-app-messages">
+              <div class="phone-app-icon">💬</div>
+              <div class="phone-app-name" style="color: #c084fc; font-size: 10px;">Messages</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Multiplayer Chat</div>
+            </div>
+          </div>
+
+          <div style="flex: 1;"></div>
+          <div style="font-size: 9px; color: #64748b; text-align: center; margin-bottom: 12px; line-height: 1.4;">
+            Press the home button to exit or go back.
           </div>
         </div>
 
-        <div style="flex: 1;"></div>
-        
-        <div style="font-size: 9px; color: #64748b; text-align: center; margin-bottom: 12px; line-height: 1.4;">
-          Emergency calls will dispatch units to your exact location.
+        <!-- VEHICLES SUB-SCREEN -->
+        <div id="phone-vehicles-screen" style="display: none; flex-direction: column; flex: 1;">
+          <div style="text-align: center; margin-bottom: 12px;">
+            <div style="font-size: 10px; text-transform: uppercase; color: #fbbf24; font-weight: 700;">Garage app</div>
+            <div style="font-size: 16px; font-weight: 800; margin-top: 2px;">Spawn Vehicle</div>
+          </div>
+          
+          <div style="display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 200px; padding: 4px;">
+            <button class="phone-vehicle-btn" id="p-spawn-bulldozer" style="background: rgba(251,191,36,0.15); border: 1px solid #fbbf24; color: #fbbf24; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🚜</span> Bulldozer (Destroy Blocks)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-sports-car" style="background: rgba(96,165,250,0.15); border: 1px solid #60a5fa; color: #60a5fa; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🚗</span> Sports Car (Sleek & Fast)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-helicopter" style="background: rgba(74,222,128,0.15); border: 1px solid #4ade80; color: #4ade80; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🚁</span> Helicopter (Fly High)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-tank" style="background: rgba(248,113,113,0.15); border: 1px solid #f87171; color: #f87171; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🪖</span> Heavy Tank (Fire Cannons)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-boat" style="background: rgba(34,211,238,0.15); border: 1px solid #22d3ee; color: #22d3ee; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🚢</span> Sailing Boat (Float on Water)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-airplane" style="background: rgba(129,140,248,0.15); border: 1px solid #818cf8; color: #818cf8; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>✈️</span> Airplane (Aerodynamics)
+            </button>
+            <button class="phone-vehicle-btn" id="p-spawn-submarine" style="background: rgba(6,182,212,0.15); border: 1px solid #06b6d4; color: #06b6d4; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; text-align: left; display: flex; align-items: center; gap: 8px;">
+              <span>🛥️</span> Submarine (Explore Underwater)
+            </button>
+          </div>
+          <div style="flex: 1;"></div>
+        </div>
+
+        <!-- YOUTUBE SUB-SCREEN -->
+        <div id="phone-youtube-screen" style="display: none; flex-direction: column; flex: 1; overflow: hidden;">
+          <div class="yt-header" style="background: #ff0000; color: #fff; padding: 6px; font-weight: bold; font-size: 11px; display: flex; align-items: center; justify-content: space-between; border-radius: 4px; margin-bottom: 4px;">
+            <span>📺 VoxelTube</span>
+            <button id="yt-back-btn" style="background: rgba(255,255,255,0.25); border: none; color: #fff; padding: 2px 6px; font-size: 8px; border-radius: 4px; cursor: pointer; font-weight: bold; display: none;">Back</button>
+          </div>
+          
+          <!-- Custom Search Bar -->
+          <div style="display: flex; gap: 4px; padding: 4px 2px;" id="yt-search-container">
+            <input type="text" id="yt-search-input" placeholder="Paste YouTube Video ID..." style="flex: 1; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 4px 6px; font-size: 8px; outline: none;" />
+            <button id="yt-search-play" style="background: #ff0000; border: none; border-radius: 6px; color: #fff; padding: 4px 10px; font-size: 8px; font-weight: bold; cursor: pointer;">Watch</button>
+          </div>
+
+          <!-- Video List View -->
+          <div id="yt-list-view" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 2px;">
+            <!-- Video 1 -->
+            <div class="yt-video-card" data-video-id="VpT5stoQEaI" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #f59e0b, #d97706); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🤖
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Maid बनी Supercomputer?! 🤪 The Gold Foil Miracle | Maid to Supercomputer #3</div>
+            </div>
+            <!-- Video 2 -->
+            <div class="yt-video-card" data-video-id="3QSDs-iiO0Q" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #10b981, #059669); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                😰
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Maut ke Baad Bhi Zinda! 😰 Bhikhari Bani Genius? | Maid to Supercomputer #2</div>
+            </div>
+            <!-- Video 3 -->
+            <div class="yt-video-card" data-video-id="riiGSfT_Vg0" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #3b82f6, #2563eb); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                😱
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Billionaire की पत्नी से भिखारी! 😱 Ek Raat Mein Sab Kuch Kho Gaya | Maid to Supercomputer #1</div>
+            </div>
+            <!-- Video 4 -->
+            <div class="yt-video-card" data-video-id="trjbMgwbs8E" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #ef4444, #dc2626); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🦸‍♂️
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">💪 4 साल का बच्चा कैसे बना SuperHero? 🍎 जादुई खाने की कहानी</div>
+            </div>
+            <!-- Video 5 -->
+            <div class="yt-video-card" data-video-id="KQ5yMMViAdE" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #8b5cf6, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🔥
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">🔥 Company Ka Malik Nikla Asli Villain! Suhani Ko Pata Chala Sab Kuch</div>
+            </div>
+            <!-- Video 6 -->
+            <div class="yt-video-card" data-video-id="Kt04o1XgmOo" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #ec4899, #db2777); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                😈
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">😈 Suhani Bani Chief Strategist — Arun Ko Pata Bhi Nahi! Finale</div>
+            </div>
+            <!-- Video 7 -->
+            <div class="yt-video-card" data-video-id="DGhuJcfmx94" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #6b7280, #4b5563); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🎭
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Plastic Surgery Miracle 😱 Supermodel Returns for REVENGE!</div>
+            </div>
+            <!-- Video 8 -->
+            <div class="yt-video-card" data-video-id="YkK3LafZnm4" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: linear-gradient(135deg, #14b8a6, #0d9488); display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🧺
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Jaadui Tokri Ki Kahani (The Magic Basket)</div>
+            </div>
+            <!-- Video 9 -->
+            <div class="yt-video-card" data-video-id="eK7nZznKV2E" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; cursor: pointer; transition: transform 0.15s;">
+              <div style="height: 65px; background: #6366f1; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff;">
+                🧥
+              </div>
+              <div style="padding: 6px; font-size: 9px; font-weight: bold; color: #fff; line-height: 1.2;">Jaadui Chaadar Ki Kahani (The Magic Blanket)</div>
+            </div>
+          </div>
+          
+          <!-- Player View (Iframe) -->
+          <div id="yt-player-view" style="display: none; flex: 1; flex-direction: column;">
+            <iframe id="yt-iframe" style="flex: 1; border: none; border-radius: 6px; background: #000;" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+          </div>
+        </div>
+
+        <!-- MESSAGES SUB-SCREEN -->
+        <div id="phone-messages-screen" style="display: none; flex-direction: column; flex: 1;">
+          <div style="text-align: center; margin-bottom: 8px;">
+            <div style="font-size: 10px; text-transform: uppercase; color: #c084fc; font-weight: 700;">iMessage</div>
+            <div style="font-size: 16px; font-weight: 800; margin-top: 2px;">Multiplayer Chat</div>
+          </div>
+          
+          <!-- Chat box for inactive multiplayer -->
+          <div id="phone-chat-inactive" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 12px; color: #94a3b8; font-size: 10px; line-height: 1.4;">
+            <span style="font-size: 24px; margin-bottom: 8px;">⚠️</span>
+            <span>Chat is only available in Multiplayer Mode.<br>Host or Join a game to communicate with other players!</span>
+          </div>
+
+          <!-- Chat box for active multiplayer -->
+          <div id="phone-chat-active" style="display: none; flex-direction: column; flex: 1;">
+            <div id="phone-chat-history" style="flex: 1; overflow-y: auto; max-height: 160px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 6px; font-size: 10px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px;">
+              <div style="color: #a855f7; text-align: center; font-style: italic; font-size: 8px;">Secure Channel Established</div>
+            </div>
+            <div style="display: flex; gap: 4px;">
+              <input type="text" id="phone-chat-input" placeholder="Type a message..." style="flex: 1; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #fff; padding: 6px 8px; font-size: 10px; outline: none;" />
+              <button id="phone-chat-send" style="background: #a855f7; border: none; border-radius: 6px; color: #fff; padding: 6px 12px; font-size: 10px; font-weight: bold; cursor: pointer;">Send</button>
+            </div>
+          </div>
         </div>
 
         <div class="phone-home-button" id="phone-home-btn"></div>

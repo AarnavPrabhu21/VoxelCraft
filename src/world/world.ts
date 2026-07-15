@@ -49,7 +49,7 @@ export class World {
       map: this.textureAtlas,
       vertexColors: true,
       transparent: true,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       alphaTest: 0.1, // So leaves/glass look clean
       depthWrite: true
     });
@@ -682,7 +682,7 @@ export class World {
     return this.chunks.has(this.getChunkKey(cx, cz));
   }
 
-  public getBlock(x: number, y: number, z: number): BlockType {
+  public getBlock(x: number, y: number, z: number, forMeshing: boolean = false): BlockType {
     if (y < 0 || y >= CHUNK_HEIGHT) return BlockType.AIR;
 
     const key = `${x},${y},${z}`;
@@ -694,7 +694,12 @@ export class World {
     const cz = Math.floor(z / CHUNK_SIZE);
 
     const chunk = this.chunks.get(this.getChunkKey(cx, cz));
-    if (!chunk || !chunk.isGenerated) return BlockType.AIR;
+    if (!chunk || !chunk.isGenerated) {
+      if (forMeshing && y <= 15) {
+        return BlockType.WATER;
+      }
+      return BlockType.AIR;
+    }
 
     // Local coordinates inside chunk
     const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;

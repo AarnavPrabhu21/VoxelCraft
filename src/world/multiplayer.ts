@@ -216,6 +216,14 @@ export class MultiplayerManager {
     });
   }
 
+  public sendChatMessage(senderName: string, text: string) {
+    this.publish({
+      type: 'chat',
+      senderName: senderName,
+      text: text
+    });
+  }
+
   private publish(payload: any) {
     if (this.client && this.client.connected) {
       payload.sender = this.clientId;
@@ -430,6 +438,12 @@ export class MultiplayerManager {
       } else {
         audio.playPlaceSound();
       }
+    }
+    else if (msg.type === 'chat') {
+      const event = new CustomEvent('mp-chat-message', {
+        detail: { sender: msg.senderName || 'Friend', text: msg.text }
+      });
+      window.dispatchEvent(event);
     }
     else if (msg.type === 'disconnected') {
       this.loginUI.showToast("🔌 Friend disconnected.", "error");

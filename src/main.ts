@@ -24,7 +24,10 @@ import { Airplane } from './world/airplane';
 import { BattleArena } from './world/battleArena';
 import { MultiplayerManager } from './world/multiplayer';
 import { FarmingManager } from './world/farming';
+import { PoliceVan, RpgRocket } from './world/police';
+import { ElevatorPulley, ConstructionVehicle } from './world/construction';
 import './style.css';
+import { AquaticManager } from './world/aquatic';
 
 // Auth / Save system
 import {
@@ -40,9 +43,13 @@ import { LoginUI } from './auth/loginUI';
 import {
   saveGame,
   loadGame,
+  deleteGame,
   collectSaveData,
   restoreModifiedBlocks
 } from './auth/saveGame';
+import { NamePlate } from './world/nameplate';
+import type { NameplateData } from './world/nameplate';
+import { syncToGoogleSheets, restoreFromGoogleSheets } from './utils/sheetsSync';
 
 // 1. Initial Render Setup
 const scene = new THREE.Scene();
@@ -158,6 +165,7 @@ let world = new World(scene, ui.settings.seed);
 const player = new Player(camera, world);
 let mpManager: MultiplayerManager;
 let farmingManager: FarmingManager;
+let aquaticManager: AquaticManager;
 
 let isZoomed = false;
 interface RemoteBomb {
@@ -168,6 +176,11 @@ interface RemoteBomb {
 }
 let activeRemoteBombs: RemoteBomb[] = [];
 let pendingBombPos: { x: number; y: number; z: number } | null = null;
+const activePoliceVans: PoliceVan[] = [];
+const activeRockets: RpgRocket[] = [];
+const activeElevators: ElevatorPulley[] = [];
+const activeConstructionVehicles: ConstructionVehicle[] = [];
+const activeNameplates: NamePlate[] = [];
 
 // Add the Player Avatar mesh to the scene for third-person rendering
 scene.add(player.mesh);
@@ -867,7 +880,8 @@ function isWeapon(type: BlockType): boolean {
          type === BlockType.TIME_BOMB ||
          type === BlockType.MASTER_WEAPON ||
          type === BlockType.SNIPER ||
-         type === BlockType.AXE;
+         type === BlockType.AXE ||
+         type === BlockType.SLEDGEHAMMER;
 }
 
 function meleeHitCheck(reach: number, damage: number, shake: number, isHeavyKnockback: boolean) {
@@ -1069,6 +1083,26 @@ function fireWeapon(activeBlock: BlockType, isLeftHand: boolean = false) {
         spawnBreakParticles(axeRay.point.x, axeRay.point.y, axeRay.point.z, prevBT);
         audio.playBreakSound();
         shakeIntensity = 0.12;
+        ui.addItemToHotbar(prevBT, 1);
+        if (prevBT === BlockType.DIAMOND) incrementDiamondQuest();
+      }
+    }
+  }
+  else if (activeBlock === BlockType.SLEDGEHAMMER) {
+    weaponCooldown = 0.45;
+    audio.playMaceSwooshSound();
+    meleeHitCheck(4.5, 25, 0.15, true);
+
+    const lookDir2 = new THREE.Vector3();
+    camera.getWorldDirection(lookDir2);
+    const ray = world.raycast(camera.position, lookDir2, 5.0);
+    if (ray && ray.hit) {
+      const prevBT = world.getBlock(ray.point.x, ray.point.y, ray.point.z);
+      if (prevBT !== BlockType.AIR) {
+        world.setBlock(ray.point.x, ray.point.y, ray.point.z, BlockType.AIR);
+        spawnBreakParticles(ray.point.x, ray.point.y, ray.point.z, prevBT);
+        audio.playBreakSound();
+        shakeIntensity = 0.22;
         ui.addItemToHotbar(prevBT, 1);
         if (prevBT === BlockType.DIAMOND) incrementDiamondQuest();
       }
@@ -1443,8 +1477,33 @@ function triggerGameAction(button: number): void {
         if (prevBlockType === BlockType.DIAMOND) {
           incrementDiamondQuest();
         }
+
+        if (prevBlockType === BlockType.ELEVATOR_PULLEY) {
+          const idx = activeElevators.findIndex(e => e.pulleyPos.x === hx && e.pulleyPos.y === hy && e.pulleyPos.z === hz);
+          if (idx !== -1) {
+            activeElevators[idx].dispose();
+            activeElevators.splice(idx, 1);
+          }
+        }
+
+        if (prevBlockType === BlockType.NAME_PLATE) {
+          const idx = activeNameplates.findIndex(n => n.data.x === hx && n.data.y === hy && n.data.z === hz);
+          if (idx !== -1) {
+            activeNameplates[idx].dispose();
+            activeNameplates.splice(idx, 1);
+          }
+        }
       }
     } else if (button === 2) {
+      const clickedBlock = world.getBlock(hx, hy, hz);
+      if (clickedBlock === BlockType.ELEVATOR_PULLEY) {
+        const elevator = activeElevators.find(e => e.pulleyPos.x === hx && e.pulleyPos.y === hy && e.pulleyPos.z === hz);
+        if (elevator) {
+          elevator.toggleDirection();
+          return;
+        }
+      }
+
       const activeBlockType = ui.getActiveBlock();
       if (activeBlockType === BlockType.AIR || (activeBlockType as number) === 0) {
         return;
@@ -1620,6 +1679,53 @@ function triggerGameAction(button: number): void {
         audio.playPlaceSound();
         ui.consumeItemFromActiveSlot();
 
+        if (activeBlockType === BlockType.ELEVATOR_PULLEY) {
+          const pulleyPos = new THREE.Vector3(px, py, pz);
+          const elevator = new ElevatorPulley(scene, pulleyPos, world);
+          activeElevators.push(elevator);
+        }
+
+        if (activeBlockType === BlockType.NAME_PLATE) {
+          const playerYaw = camera.rotation.y;
+          const angle = playerYaw + Math.PI;
+          const npDesign = ui.currentNameplateDesign;
+          const npData: NameplateData = {
+            x: px,
+            y: py,
+            z: pz,
+            text: npDesign.text,
+            shape: npDesign.shape,
+            width: npDesign.width,
+            height: npDesign.height,
+            thickness: npDesign.thickness,
+            angle,
+            textColor: npDesign.textColor,
+            bgColor: npDesign.bgColor
+          };
+          const np = new NamePlate(scene, npData);
+          activeNameplates.push(np);
+        }
+
+        let vehicleType: 'bulldozer' | 'sports_car' | 'helicopter' | 'tank' | 'boat' | 'airplane' | 'submarine' | null = null;
+        if (activeBlockType === BlockType.SPAWN_BULLDOZER) vehicleType = 'bulldozer';
+        if (activeBlockType === BlockType.SPAWN_SPORTS_CAR) vehicleType = 'sports_car';
+        if (activeBlockType === BlockType.SPAWN_HELICOPTER) vehicleType = 'helicopter';
+        if (activeBlockType === BlockType.SPAWN_TANK) vehicleType = 'tank';
+        if (activeBlockType === BlockType.SPAWN_BOAT) vehicleType = 'boat';
+        if (activeBlockType === BlockType.SPAWN_AIRPLANE) vehicleType = 'airplane';
+        if (activeBlockType === BlockType.SPAWN_SUBMARINE) vehicleType = 'submarine';
+
+        if (vehicleType) {
+          const vehiclePos = new THREE.Vector3(px, py + 0.15, pz);
+          const vehicle = new ConstructionVehicle(scene, vehiclePos, vehicleType);
+          activeConstructionVehicles.push(vehicle);
+          
+          // Clear spawn block automatically so it doesn't obstruct vehicle physics
+          setTimeout(() => {
+            world.setBlock(px, py, pz, BlockType.AIR);
+          }, 40);
+        }
+
         // Spawn a beautiful 3D blocky splash particle effect for water placement!
         if (activeBlockType === BlockType.WATER) {
           for (let i = 0; i < 15; i++) {
@@ -1693,6 +1799,10 @@ ui.onSettingsChange(() => {
     if (farmingManager) {
       farmingManager.setWorld(world);
     }
+    if (aquaticManager) {
+      aquaticManager.clearAll();
+    }
+    aquaticManager = new AquaticManager(scene, world);
     
     (player as any).world = world;
     scene.add(player.mesh);
@@ -1897,53 +2007,261 @@ document.getElementById('phone-call-hospital')!.addEventListener('click', () => 
 
 document.getElementById('phone-call-police')!.addEventListener('click', () => {
   audio.playClickSound();
-  loginUI.showToast("📞 Ringing Police (100)...", "info", 1800);
+  loginUI.showToast("🚓 SWAT Dispatch: Police Van heading your way (100)!", "success", 2500);
   
-  setTimeout(() => {
-    // Spawn 2 Police Officer Villagers
-    for (let j = 0; j < 2; j++) {
-      const cop = new Villager();
-      cop.position.copy(player.position).add(new THREE.Vector3((Math.random() - 0.5) * 8, 0.5, (Math.random() - 0.5) * 8));
-      cop.mesh.position.copy(cop.position);
-      cop.mesh.name = "police";
-      cop.isBefriended = true; // aggressively attacks hostiles!
-      cop.maxHealth = 120;
-      cop.health = 120;
-      cop.attackDamage = 25;
-      
-      // Change robe to navy blue uniform
-      cop.mesh.traverse(child => {
-        if (child instanceof THREE.Mesh) {
-          if (child.material && (child.material as any).color) {
-            if ((child.material as any).color.getHex() === 0x78350f) {
-              child.material = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
-            }
-          }
-        }
-      });
-      
-      scene.add(cop.mesh);
-      villagers.push(cop);
-    }
-    
-    loginUI.showToast("🚓 Police backup has arrived to protect you!", "success", 2500);
-    
-    // Slide phone back down
-    document.getElementById('mobile-phone-overlay')!.classList.remove('active');
-    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    if (!isTouch) {
-      document.body.requestPointerLock();
-    }
-  }, 2000);
-});
+  // Spawn police van 35 blocks away at a random angle
+  const angle = Math.random() * Math.PI * 2;
+  const spawnDistance = 35.0;
+  const spawnX = Math.round(player.position.x + Math.cos(angle) * spawnDistance);
+  const spawnZ = Math.round(player.position.z + Math.sin(angle) * spawnDistance);
+  
+  // Find ground Y
+  let spawnY = 63;
+  while (spawnY > 1 && !world.isSolid(spawnX, spawnY, spawnZ)) {
+    spawnY--;
+  }
+  
+  const startPos = new THREE.Vector3(spawnX, spawnY + 1.0, spawnZ);
+  const van = new PoliceVan(scene, startPos, activeRockets);
+  activePoliceVans.push(van);
 
-// Phone Home Button Listener
-document.getElementById('phone-home-btn')!.addEventListener('click', () => {
-  audio.playClickSound();
+  // Slide phone back down
   document.getElementById('mobile-phone-overlay')!.classList.remove('active');
   const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (!isTouch) {
     document.body.requestPointerLock();
+  }
+});
+
+// --- Mobile Phone App Handlers & Multi-Screen Navigation ---
+
+// Helper to close phone overlay and regain pointer lock
+function closePhoneOverlay() {
+  document.getElementById('mobile-phone-overlay')!.classList.remove('active');
+  const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  if (!isTouch) {
+    document.body.requestPointerLock();
+  }
+}
+
+// Phone Home Button Listener: navigates back to Home screen or slides phone down
+document.getElementById('phone-home-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+  const homeScreen = document.getElementById('phone-home-screen')!;
+  const vehiclesScreen = document.getElementById('phone-vehicles-screen')!;
+  const messagesScreen = document.getElementById('phone-messages-screen')!;
+  const youtubeScreen = document.getElementById('phone-youtube-screen')!;
+
+  const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+  if (iframe) iframe.src = "";
+
+  if (homeScreen.style.display === 'none') {
+    // Go back to home screen
+    homeScreen.style.display = 'flex';
+    vehiclesScreen.style.display = 'none';
+    messagesScreen.style.display = 'none';
+    youtubeScreen.style.display = 'none';
+
+    // Reset YouTube view
+    document.getElementById('yt-list-view')!.style.display = 'flex';
+    document.getElementById('yt-player-view')!.style.display = 'none';
+    document.getElementById('yt-back-btn')!.style.display = 'none';
+    document.getElementById('yt-search-container')!.style.display = 'flex';
+  } else {
+    // Close phone
+    closePhoneOverlay();
+  }
+});
+
+// App Click: Vehicles
+document.getElementById('phone-app-vehicles')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-vehicles-screen')!.style.display = 'flex';
+});
+
+// App Click: YouTube
+document.getElementById('phone-app-youtube')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-youtube-screen')!.style.display = 'flex';
+});
+
+// YouTube: Back Button
+document.getElementById('yt-back-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+  const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+  if (iframe) iframe.src = "";
+  
+  document.getElementById('yt-list-view')!.style.display = 'flex';
+  document.getElementById('yt-player-view')!.style.display = 'none';
+  document.getElementById('yt-back-btn')!.style.display = 'none';
+  document.getElementById('yt-search-container')!.style.display = 'flex';
+});
+
+// YouTube: Card Click Functionality
+document.querySelectorAll('.yt-video-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const videoId = card.getAttribute('data-video-id');
+    if (videoId) {
+      playYoutubeVideoInsidePhone(videoId);
+    }
+  });
+});
+
+// YouTube: Search ID Play
+document.getElementById('yt-search-play')!.addEventListener('click', () => {
+  const input = document.getElementById('yt-search-input') as HTMLInputElement;
+  if (input && input.value.trim()) {
+    let val = input.value.trim();
+    const ytUrlMatch = val.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+    const videoId = ytUrlMatch ? ytUrlMatch[1] : val;
+    
+    playYoutubeVideoInsidePhone(videoId);
+    input.value = '';
+  }
+});
+
+// Helper: Load and play video in iframe
+function playYoutubeVideoInsidePhone(videoId: string) {
+  audio.playClickSound();
+  const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+  if (iframe) {
+    iframe.src = `https://www.youtube.com/embed/${videoId}?autoplay=1`;
+  }
+  
+  document.getElementById('yt-list-view')!.style.display = 'none';
+  document.getElementById('yt-search-container')!.style.display = 'none';
+  document.getElementById('yt-player-view')!.style.display = 'flex';
+  document.getElementById('yt-back-btn')!.style.display = 'block';
+}
+
+// App Click: Messages
+document.getElementById('phone-app-messages')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-messages-screen')!.style.display = 'flex';
+
+  // Check connection status
+  const chatInactive = document.getElementById('phone-chat-inactive')!;
+  const chatActive = document.getElementById('phone-chat-active')!;
+  if (mpManager && (mpManager as any).isConnected) {
+    chatInactive.style.display = 'none';
+    chatActive.style.display = 'flex';
+  } else {
+    chatInactive.style.display = 'flex';
+    chatActive.style.display = 'none';
+  }
+});
+
+// Helper: Spawns any vehicle type in front of the player
+function spawnVehicleFromPhone(type: 'bulldozer' | 'sports_car' | 'helicopter' | 'tank' | 'boat' | 'airplane' | 'submarine') {
+  audio.playClickSound();
+  loginUI.showToast(`🚜 Requesting ${type.replace('_', ' ').toUpperCase()}...`, "success", 2000);
+
+  // Position it 6 blocks in front of the player
+  const lookDir = new THREE.Vector3();
+  camera.getWorldDirection(lookDir);
+  lookDir.y = 0;
+  lookDir.normalize();
+
+  const spawnX = Math.round(player.position.x + lookDir.x * 6.0);
+  const spawnZ = Math.round(player.position.z + lookDir.z * 6.0);
+
+  let spawnY = 63;
+  const isSub = type === 'submarine';
+  if (isSub) {
+    const blockAtTarget = world.getBlock(spawnX, 14, spawnZ);
+    if (blockAtTarget === BlockType.WATER || spawnY <= 15) {
+      spawnY = 14;
+    } else {
+      while (spawnY > 1 && !world.isSolid(spawnX, spawnY, spawnZ)) {
+        spawnY--;
+      }
+    }
+  } else {
+    while (spawnY > 1 && !world.isSolid(spawnX, spawnY, spawnZ)) {
+      spawnY--;
+    }
+  }
+
+  const startPos = new THREE.Vector3(spawnX, spawnY + 1.0, spawnZ);
+  const vehicle = new ConstructionVehicle(scene, startPos, type);
+  activeConstructionVehicles.push(vehicle);
+
+  // Slide phone back down and regain game focus
+  closePhoneOverlay();
+}
+
+// Vehicle Spawn Button Listeners
+document.getElementById('p-spawn-bulldozer')!.addEventListener('click', () => spawnVehicleFromPhone('bulldozer'));
+document.getElementById('p-spawn-sports-car')!.addEventListener('click', () => spawnVehicleFromPhone('sports_car'));
+document.getElementById('p-spawn-helicopter')!.addEventListener('click', () => spawnVehicleFromPhone('helicopter'));
+document.getElementById('p-spawn-tank')!.addEventListener('click', () => spawnVehicleFromPhone('tank'));
+document.getElementById('p-spawn-boat')!.addEventListener('click', () => spawnVehicleFromPhone('boat'));
+document.getElementById('p-spawn-airplane')!.addEventListener('click', () => spawnVehicleFromPhone('airplane'));
+document.getElementById('p-spawn-submarine')!.addEventListener('click', () => spawnVehicleFromPhone('submarine'));
+
+// --- Multiplayer Chat Functionality ---
+
+// Handle sending messages
+document.getElementById('phone-chat-send')!.addEventListener('click', () => {
+  const input = document.getElementById('phone-chat-input') as HTMLInputElement;
+  if (!input || !input.value.trim()) return;
+
+  const text = input.value.trim();
+  const myName = currentUser?.username || 'Guest';
+
+  // Send via MQTT manager
+  if (mpManager) {
+    (mpManager as any).sendChatMessage(myName, text);
+  }
+
+  // Append locally to history
+  appendChatMessageToHistory(myName, text, true);
+  input.value = '';
+  audio.playClickSound();
+});
+
+// Press Enter to send message
+document.getElementById('phone-chat-input')!.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    document.getElementById('phone-chat-send')!.click();
+  }
+});
+
+// Appends message block to chat history container
+function appendChatMessageToHistory(sender: string, text: string, isSelf: boolean) {
+  const history = document.getElementById('phone-chat-history')!;
+  if (!history) return;
+  const msgDiv = document.createElement('div');
+  msgDiv.style.padding = '4px 6px';
+  msgDiv.style.borderRadius = '4px';
+  msgDiv.style.margin = '2px 0';
+  msgDiv.style.wordBreak = 'break-word';
+
+  if (isSelf) {
+    msgDiv.style.background = 'rgba(168,85,247,0.15)';
+    msgDiv.style.alignSelf = 'flex-end';
+    msgDiv.innerHTML = `<span style="color:#d8b4fe; font-weight:bold;">You:</span> ${text}`;
+  } else {
+    msgDiv.style.background = 'rgba(255,255,255,0.06)';
+    msgDiv.style.alignSelf = 'flex-start';
+    msgDiv.innerHTML = `<span style="color:#c084fc; font-weight:bold;">${sender}:</span> ${text}`;
+  }
+
+  history.appendChild(msgDiv);
+  history.scrollTop = history.scrollHeight; // Scroll to bottom
+}
+
+// Listen to incoming multiplayer messages
+window.addEventListener('mp-chat-message', (e: any) => {
+  const { sender, text } = e.detail;
+  appendChatMessageToHistory(sender, text, false);
+  // Show a notification toast so the player sees they got a message even if phone is down!
+  if (!document.getElementById('mobile-phone-overlay')!.classList.contains('active')) {
+    loginUI.showToast(`💬 ${sender}: ${text}`, "info", 3000);
   }
 });
 
@@ -2065,6 +2383,59 @@ window.addEventListener('keydown', (e) => {
 
   // 1b. Friendship and Training System by pressing "F" near Villagers
   if (e.code === 'KeyF') {
+    if (player.isDriving) {
+      player.isDriving = false;
+      if (player.activeVehicle) {
+        // Place player slightly to the left of the vehicle
+        const exitOffset = new THREE.Vector3(-1.8, 0.5, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.activeVehicle.angle);
+        player.position.copy(player.activeVehicle.position).add(exitOffset);
+        const vName = player.activeVehicle.type.replace('_', ' ');
+        loginUI.showToast(`🚪 Exited ${vName.toUpperCase()}`, "info", 1200);
+      }
+      player.activeVehicle = null;
+      audio.playClickSound();
+      return;
+    }
+
+    // Try to enter a nearby vehicle first!
+    let closestV: ConstructionVehicle | null = null;
+    let closestVDist = 4.0;
+    activeConstructionVehicles.forEach(v => {
+      const dist = player.position.distanceTo(v.position);
+      if (dist < closestVDist) {
+        closestVDist = dist;
+        closestV = v;
+      }
+    });
+
+    if (closestV) {
+      player.isDriving = true;
+      player.activeVehicle = closestV;
+      audio.playCountdownBeep(true); // Ignition sound!
+      
+      const vType = (closestV as any).type;
+      let toastMsg = "";
+      if (vType === 'bulldozer') {
+        toastMsg = "🚜 Driving Bulldozer! W/S to move, A/D to steer. Run into blocks to demolish them!";
+      } else if (vType === 'sports_car') {
+        toastMsg = "🚗 Driving Sports Car! W/S to move, A/D to steer. Sleek and super fast!";
+      } else if (vType === 'helicopter') {
+        toastMsg = "🚁 Piloting Helicopter! W/S to move, A/D to steer, Space to climb, Shift to descend!";
+      } else if (vType === 'tank') {
+        toastMsg = "🪖 Driving Heavy Tank! W/S to move, A/D to steer, Space to fire cannon blast!";
+      } else if (vType === 'boat') {
+        toastMsg = "🚢 Sailing Boat! W/S to move, A/D to steer. Floats on water, drags on land!";
+      } else if (vType === 'airplane') {
+        toastMsg = "✈️ Flying Airplane! W/S to accelerate. Gain speed (>10) then hold Space to take off!";
+      } else if (vType === 'submarine') {
+        toastMsg = "🤿 Piloting Submarine! W/S to move, A/D to steer, Space to float up, Shift to dive deep!";
+      }
+      
+      loginUI.showToast(toastMsg, "success", 4000);
+      return;
+    }
+
+    // 1b. Friendship and Training System near Villagers
     let closestVillager: Villager | null = null;
     let minD = 3.5; // Max interaction distance: 3.5 blocks
     for (const v of villagers) {
@@ -2623,6 +2994,10 @@ function animate() {
   if (farmingManager) {
     farmingManager.update(dt);
   }
+  if (aquaticManager) {
+    aquaticManager.update(dt, player);
+  }
+
 
   // Monitor Player Death State and display Death Screen overlay
   if (player.isDead) {
@@ -2825,6 +3200,37 @@ function animate() {
       }
     }
 
+    // Update active police vans
+    for (let i = activePoliceVans.length - 1; i >= 0; i--) {
+      const van = activePoliceVans[i];
+      van.update(dt, world, player.position, scene, villagers);
+      if (van.isDisposed) {
+        activePoliceVans.splice(i, 1);
+      }
+    }
+
+    // Update active RPG rockets
+    for (let i = activeRockets.length - 1; i >= 0; i--) {
+      const rocket = activeRockets[i];
+      rocket.update(dt, world, zombies);
+      if (rocket.isDead) {
+        activeRockets.splice(i, 1);
+      }
+    }
+    // Update elevators
+    for (let i = activeElevators.length - 1; i >= 0; i--) {
+      const elevator = activeElevators[i];
+      elevator.update(dt, player);
+    }
+
+    // Update construction vehicles
+    for (let i = activeConstructionVehicles.length - 1; i >= 0; i--) {
+      const vehicle = activeConstructionVehicles[i];
+      vehicle.update(dt, player.keys, world, player, zombies);
+      if (vehicle.isDead) {
+        activeConstructionVehicles.splice(i, 1);
+      }
+    }
     // Update Player physics & avatar
     player.update(dt, ui.getActiveBlock(), ui.getLeftHandBlock());
 
@@ -3198,6 +3604,19 @@ function animate() {
     hungerFill.style.width = `${hungerPercent}%`;
   }
 
+  // Sync oxygen bar GUI gauge
+  const oxygenFill = document.getElementById('oxygen-fill');
+  const oxygenContainer = document.getElementById('oxygen-bar-container');
+  if (oxygenFill && oxygenContainer) {
+    const oxygenPercent = (player.oxygen / player.maxOxygen) * 100;
+    oxygenFill.style.width = `${oxygenPercent}%`;
+    if (player.isUnderwater || player.oxygen < player.maxOxygen) {
+      oxygenContainer.style.display = 'block';
+    } else {
+      oxygenContainer.style.display = 'none';
+    }
+  }
+
   // Update Debug HUD coordinates panel
   const chunkX = Math.floor(player.position.x / 16);
   const chunkZ = Math.floor(player.position.z / 16);
@@ -3207,6 +3626,28 @@ function animate() {
     vel.x, vel.y, vel.z,
     chunkX, chunkZ
   );
+
+  // Handle underwater visuals: Bluish light blue overlay & Fog
+  const waterOverlay = document.getElementById('water-overlay');
+  if (player.isUnderwater) {
+    if (waterOverlay) {
+      waterOverlay.style.display = 'block';
+    }
+    
+    const underwaterColor = new THREE.Color(0x0284c7);
+    scene.background = underwaterColor;
+    if (scene.fog && scene.fog instanceof THREE.Fog) {
+      scene.fog.color = underwaterColor;
+      scene.fog.near = 5;
+      scene.fog.far = 25;
+    }
+  } else {
+    if (waterOverlay) {
+      waterOverlay.style.display = 'none';
+    }
+    // Restore default fog values
+    updateFogDistance();
+  }
 
   // Draw WebGL scene
   renderer.render(scene, camera);
@@ -3230,12 +3671,14 @@ ui.updateQuestDiamonds(0, false);
 
 // Track current signed-in user
 let currentUser: User | null = null;
+let currentRecoveryKey = '';
 
 // Local-storage keys (used when signed in as guest or as backup)
 const LS_KEY = 'voxelcraft_local_save';
 
 // Create login UI overlay
 const loginUI = new LoginUI();
+(window as any).loginUI = loginUI;
 
 // Helper: apply loaded save data to the live game
 function applyLoadedSave(data: any): void {
@@ -3266,6 +3709,22 @@ function applyLoadedSave(data: any): void {
     world.generateSpawnChunks();
   }
 
+  // Restore nameplates
+  activeNameplates.forEach(n => n.dispose());
+  activeNameplates.length = 0;
+  if (Array.isArray(data.nameplates)) {
+    data.nameplates.forEach((npData: NameplateData) => {
+      const np = new NamePlate(scene, npData);
+      activeNameplates.push(np);
+    });
+  }
+
+  // Restore recoveryKey
+  if (data.recoveryKey) {
+    currentRecoveryKey = data.recoveryKey;
+    loginUI.showUserChip(currentUser, currentRecoveryKey);
+  }
+
   // Restore quest stats
   if (typeof data.zombiesKilled === 'number') questZombiesCount = Math.min(5, data.zombiesKilled);
   if (typeof data.diamondsCollected === 'number') questDiamondsCount = Math.min(3, data.diamondsCollected);
@@ -3279,6 +3738,7 @@ function applyLoadedSave(data: any): void {
 async function triggerSave(): Promise<void> {
   loginUI.setSaveStatus(true);
 
+  const nameplatesData = activeNameplates.map(np => np.data);
   const data = collectSaveData(
     player.position,
     player.health,
@@ -3290,7 +3750,9 @@ async function triggerSave(): Promise<void> {
     world.modifiedBlocks,
     world.seed,
     questZombiesCount,
-    questDiamondsCount
+    questDiamondsCount,
+    currentRecoveryKey,
+    nameplatesData
   );
 
   if (currentUser && IS_CONFIGURED) {
@@ -3298,6 +3760,8 @@ async function triggerSave(): Promise<void> {
     const result = await saveGame(currentUser, data);
     if (result.success) {
       loginUI.showToast('☁️ Progress saved to cloud!', 'success');
+      // Sync to Google Sheets Web App
+      syncToGoogleSheets(currentUser.email || '', currentUser.displayName || '', currentRecoveryKey, data);
     } else {
       loginUI.showToast(`❌ Cloud save failed: ${result.error}`, 'error');
     }
@@ -3306,6 +3770,8 @@ async function triggerSave(): Promise<void> {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(data));
       loginUI.showToast('💾 Progress saved locally!', 'success');
+      // Sync to Google Sheets Web App for guest if Sync URL is set
+      syncToGoogleSheets('guest@voxelcraft.local', 'Guest Player', currentRecoveryKey, data);
     } catch {
       loginUI.showToast('❌ Local save failed (storage full?)', 'error');
     }
@@ -3347,6 +3813,68 @@ async function triggerLoad(): Promise<void> {
 // Wire save/load to UI
 loginUI.onSave(() => triggerSave());
 loginUI.onLoad(() => triggerLoad());
+
+loginUI.onReset(async () => {
+  loginUI.showToast('🗑️ Erasing progress...', 'info', 1500);
+  
+  // Clear local storage save
+  localStorage.removeItem(LS_KEY);
+
+  // Clear cloud save and sign out if logged in
+  if (currentUser && IS_CONFIGURED) {
+    const result = await deleteGame(currentUser);
+    if (result.success) {
+      loginUI.showToast('🗑️ Cloud progress erased! Signing out...', 'success', 2000);
+    } else {
+      loginUI.showToast(`❌ Cloud reset failed: ${result.error}`, 'error', 3000);
+    }
+    
+    // Sign out to force a clean login screen / guest state on reload
+    if (auth) {
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error('Error signing out on reset:', err);
+      }
+    }
+  } else {
+    loginUI.showToast('🗑️ Local progress erased! Restarting game...', 'success', 2000);
+  }
+
+  // Restart game by reloading the window
+  setTimeout(() => {
+    window.location.reload();
+  }, 1500);
+});
+
+loginUI.onRestoreRequest(async (key) => {
+  loginUI.showToast('🔑 Querying spreadsheet for key...', 'info', 3000);
+  const result = await restoreFromGoogleSheets(key);
+  if (result.success && result.data) {
+    loginUI.showToast('🔑 Recovery data retrieved! Applying...', 'success', 2500);
+    
+    // Set the recovery key
+    currentRecoveryKey = key;
+    
+    // Apply save data
+    applyLoadedSave(result.data);
+
+    // Save to Firestore / local storage to persist the rollback
+    if (currentUser && IS_CONFIGURED) {
+      await saveGame(currentUser, result.data);
+    } else {
+      localStorage.setItem(LS_KEY, JSON.stringify(result.data));
+    }
+    
+    // Hide overlay so they can play!
+    loginUI.hideOverlay();
+    ui.setLockStatus(true);
+    
+    loginUI.showToast('🎉 Progress successfully restored!', 'success', 3000);
+  } else {
+    loginUI.showToast(`❌ Restore failed: ${result.error}`, 'error', 4000);
+  }
+});
 
 // Auto-save every 3 minutes
 setInterval(() => {
@@ -3407,6 +3935,7 @@ function startGame(user: User | null): void {
 
   initWeatherSystem();
   farmingManager = new FarmingManager(world, scene);
+  aquaticManager = new AquaticManager(scene, world);
 
   mpManager = new MultiplayerManager(
     scene,
@@ -3427,6 +3956,10 @@ function startGame(user: User | null): void {
 
       world.dispose();
       world = new World(scene, seed);
+      if (aquaticManager) {
+        aquaticManager.clearAll();
+      }
+      aquaticManager = new AquaticManager(scene, world);
       (player as any).world = world;
       scene.add(player.mesh);
       
@@ -3463,8 +3996,12 @@ function startGame(user: User | null): void {
     // Try to auto-load cloud save on login
     loadGame(user).then(result => {
       if (result.data) {
+        currentRecoveryKey = result.data.recoveryKey || 'VC-' + Math.random().toString(36).substr(2, 9).toUpperCase();
         loginUI.showToast('☁️ Cloud save found! Loading...', 'info', 2500);
         setTimeout(() => applyLoadedSave(result.data!), 1000);
+      } else {
+        currentRecoveryKey = 'VC-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+        loginUI.showUserChip(user, currentRecoveryKey);
       }
     });
   } else {
@@ -3473,8 +4010,16 @@ function startGame(user: User | null): void {
     if (raw) {
       loginUI.showToast('💾 Local save found! Loading...', 'info', 2500);
       try {
-        setTimeout(() => applyLoadedSave(JSON.parse(raw)), 1000);
-      } catch { /* ignore */ }
+        const parsed = JSON.parse(raw);
+        currentRecoveryKey = parsed.recoveryKey || 'VC-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+        setTimeout(() => applyLoadedSave(parsed), 1000);
+      } catch {
+        currentRecoveryKey = 'VC-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+        loginUI.showUserChip(null, currentRecoveryKey);
+      }
+    } else {
+      currentRecoveryKey = 'VC-' + Math.random().toString(36).substr(2, 9).toUpperCase();
+      loginUI.showUserChip(null, currentRecoveryKey);
     }
   }
 
@@ -3531,6 +4076,7 @@ function startFreshNewGame(): void {
   projectiles.forEach(p => scene.remove(p.mesh));
   enemyProjectiles.forEach(ep => scene.remove(ep.mesh));
   activeParticles.forEach(p => scene.remove(p.mesh));
+  activeConstructionVehicles.forEach(v => scene.remove(v.mesh));
 
   // 3. Clear arrays
   zombies.length = 0;
@@ -3545,6 +4091,7 @@ function startFreshNewGame(): void {
   projectiles.length = 0;
   enemyProjectiles.length = 0;
   activeParticles.length = 0;
+  activeConstructionVehicles.length = 0;
 
   // 4. Dispose and rebuild World with new random seed
   world.dispose();
@@ -3553,6 +4100,10 @@ function startFreshNewGame(): void {
   if (seedInput) seedInput.value = ui.settings.seed.toString();
   
   world = new World(scene, ui.settings.seed);
+  if (aquaticManager) {
+    aquaticManager.clearAll();
+  }
+  aquaticManager = new AquaticManager(scene, world);
   (player as any).world = world;
   scene.add(player.mesh);
 

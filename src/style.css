@@ -1051,6 +1051,141 @@ canvas {
   font-size: 16px;
 }
 
+/* Elevator Pulley */
+.block-type-61 {
+  background: radial-gradient(circle, #64748b 60%, #334155 100%);
+  border: 1px solid #1e293b;
+  position: relative;
+}
+.block-type-61::after {
+  content: '⚙️';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Scaffolding */
+.block-type-62 {
+  background: radial-gradient(circle, #fbbf24 60%, #ca8a04 100%);
+  border: 1px solid #854d0e;
+  position: relative;
+}
+.block-type-62::after {
+  content: '🪜';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Sledgehammer */
+.block-type-63 {
+  background: radial-gradient(circle, #4b5563 60%, #1f2937 100%);
+  border: 1px solid #111827;
+  position: relative;
+}
+.block-type-63::after {
+  content: '🔨';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Safety Cone */
+.block-type-64 {
+  background: radial-gradient(circle, #ea580c 60%, #c2410c 100%);
+  border: 1px solid #7c2d12;
+  position: relative;
+}
+.block-type-64::after {
+  content: '🚧';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Warning Barrier */
+.block-type-65 {
+  background: radial-gradient(circle, #eab308 60%, #ca8a04 100%);
+  border: 1px solid #854d0e;
+  position: relative;
+}
+.block-type-65::after {
+  content: '🚷';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Hard Hat */
+.block-type-66 {
+  background: radial-gradient(circle, #facc15 60%, #eab308 100%);
+  border: 1px solid #ca8a04;
+  position: relative;
+}
+.block-type-66::after {
+  content: '🪖';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Oxygen Mask */
+.block-type-74 {
+  background: radial-gradient(circle, #22d3ee 60%, #0891b2 100%);
+  border: 1px solid #0e7490;
+  position: relative;
+}
+.block-type-74::after {
+  content: '🤿';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Spawn Submarine */
+.block-type-75 {
+  background: radial-gradient(circle, #facc15 60%, #d97706 100%);
+  border: 1px solid #ca8a04;
+  position: relative;
+}
+.block-type-75::after {
+  content: '🛥️';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* Seaweed */
+.block-type-76 {
+  background: radial-gradient(circle, #22c55e 60%, #15803d 100%);
+  border: 1px solid #166534;
+  position: relative;
+}
+.block-type-76::after {
+  content: '🌿';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
 /* Sniper Scope Overlay */
 #sniper-scope {
   position: fixed;
@@ -1128,8 +1263,8 @@ canvas {
 }
 .phone-app-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
   margin-top: 10px;
 }
 .phone-app {
@@ -1171,6 +1306,17 @@ canvas {
 }
 .phone-home-button:active {
   transform: scale(0.95);
+}
+
+.phone-vehicle-btn {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.phone-vehicle-btn:hover {
+  filter: brightness(1.25);
+  transform: translateX(3px);
+}
+.phone-vehicle-btn:active {
+  transform: scale(0.98);
 }
 
 /* Keyframe animations */

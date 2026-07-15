@@ -218,11 +218,13 @@ export class Chunk {
               } else if (biome === BiomeType.SWAMP) {
                 blockType = Math.random() > 0.4 ? BlockType.GRASS : BlockType.DIRT;
               } else if (biome === BiomeType.OCEAN) {
-                blockType = BlockType.SAND;
+                blockType = BlockType.DIRT; // soil seabed
               } else {
                 // Plains & Forest
-                if (surfaceHeight <= WATER_LEVEL + 1) {
-                  blockType = BlockType.SAND;
+                if (surfaceHeight <= WATER_LEVEL) {
+                  blockType = BlockType.DIRT; // soil under water
+                } else if (surfaceHeight === WATER_LEVEL + 1) {
+                  blockType = BlockType.SAND; // sand shoreline
                 } else {
                   blockType = BlockType.GRASS;
                 }
@@ -478,6 +480,37 @@ export class Chunk {
             // Lying Watering Can
             if (ty + 1 < CHUNK_HEIGHT) {
               this.setBlockLocal(tx, ty + 1, tz, BlockType.WATERING_CAN);
+            }
+          }
+        }
+      }
+    }
+
+    // Spawn seaweed/kelp on the seabed floor
+    for (let lx = 1; lx < CHUNK_SIZE - 1; lx++) {
+      for (let lz = 1; lz < CHUNK_SIZE - 1; lz++) {
+        const wx = worldXOffset + lx;
+        const wz = worldZOffset + lz;
+        if (Math.abs(wx) < 22 && Math.abs(wz) < 22) continue; // safety near spawn
+
+        const biome = getBiome(wx, wz, noise);
+        if (biome === BiomeType.OCEAN) {
+          // Find the seabed floor (solid block below water)
+          let ty = WATER_LEVEL;
+          while (ty > 0 && this.getBlockLocal(lx, ty, lz) === BlockType.WATER) {
+            ty--;
+          }
+          const groundBlock = this.getBlockLocal(lx, ty, lz);
+          if (groundBlock === BlockType.DIRT) {
+            const plantRand = rand(chunkSeed + lx * 41 + lz * 83);
+            if (plantRand < 0.28) {
+              const plantHeight = 1 + Math.floor(rand(chunkSeed + lx * 19) * 3);
+              for (let h = 1; h <= plantHeight; h++) {
+                const py = ty + h;
+                if (py < WATER_LEVEL) {
+                  this.setBlockLocal(lx, py, lz, BlockType.SEAWEED);
+                }
+              }
             }
           }
         }
@@ -907,6 +940,10 @@ export class Chunk {
         for (let lz = 0; lz < CHUNK_SIZE; lz++) {
           const blockId = this.getBlockLocal(lx, ly, lz);
           if (blockId === BlockType.AIR) continue;
+          if (blockId === BlockType.ELEVATOR_PULLEY || blockId === BlockType.NAME_PLATE ||
+              blockId === BlockType.SPAWN_BULLDOZER || blockId === BlockType.SPAWN_SPORTS_CAR ||
+              blockId === BlockType.SPAWN_HELICOPTER || blockId === BlockType.SPAWN_TANK ||
+              blockId === BlockType.SPAWN_BOAT || blockId === BlockType.SPAWN_AIRPLANE) continue;
 
           const blockConfig = BLOCKS[blockId];
           const isBlockTransparent = blockConfig?.transparent ?? false;
@@ -924,7 +961,7 @@ export class Chunk {
             const ny = face.dir[1];
             const nz = face.dir[2];
 
-            const neighborBlock = this.world.getBlock(wx + nx, wy + ny, wz + nz);
+            const neighborBlock = this.world.getBlock(wx + nx, wy + ny, wz + nz, true);
             const neighborConfig = BLOCKS[neighborBlock];
 
             // Decide whether to render the face:
@@ -972,7 +1009,8 @@ export class Chunk {
                   blockId === BlockType.TORCH || 
                   blockId === BlockType.RED_FLOWER || 
                   blockId === BlockType.YELLOW_FLOWER || 
-                  blockId === BlockType.DEAD_BUSH
+                  blockId === BlockType.DEAD_BUSH ||
+                  blockId === BlockType.SEAWEED
                 ) {
                   cx = 0.43 + cx * 0.14; // center X, width 0.14
                   cz = 0.43 + cz * 0.14; // center Z, width 0.14

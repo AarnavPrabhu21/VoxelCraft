@@ -5,8 +5,8 @@ import { audio } from '../audio/audio';
 export class Villager {
   public mesh = new THREE.Group();
   public position = new THREE.Vector3();
-  private velocity = new THREE.Vector3();
-  private isGrounded = false;
+  protected velocity = new THREE.Vector3();
+  protected isGrounded = false;
 
   // Friendship / Kingdom stats
   public relationship: number = 0;
@@ -20,18 +20,18 @@ export class Villager {
   public isDead: boolean = false;
 
   // Wandering AI parameters
-  private speed = 1.3; // Walk slower than zombie
-  private wanderTimer = 0;
-  private wanderDirection = new THREE.Vector3();
-  private gravity = 26.0;
+  protected speed = 1.3; // Walk slower than zombie
+  protected wanderTimer = 0;
+  protected wanderDirection = new THREE.Vector3();
+  protected gravity = 26.0;
 
   // Collision box
   private width = 0.6;
   private height = 1.8;
 
   // Limb swinging animation
-  private leftLeg!: THREE.Group;
-  private rightLeg!: THREE.Group;
+  protected leftLeg!: THREE.Group;
+  protected rightLeg!: THREE.Group;
 
   constructor() {
     this.buildVillagerMesh();
@@ -345,7 +345,7 @@ export class Villager {
     }
   }
 
-  private resolveCollisions(world: World, axis: 'x' | 'y' | 'z'): boolean {
+  protected resolveCollisions(world: World, axis: 'x' | 'y' | 'z'): boolean {
     const minX = Math.floor(this.position.x - this.width / 2);
     const maxX = Math.floor(this.position.x + this.width / 2);
     const minY = Math.floor(this.position.y);

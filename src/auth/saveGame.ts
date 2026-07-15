@@ -3,7 +3,7 @@
 // Uses Firebase Firestore to persist game state per user
 // ============================================================
 
-import { db, IS_CONFIGURED, doc, setDoc, getDoc } from './firebase';
+import { db, IS_CONFIGURED, doc, setDoc, getDoc, deleteDoc } from './firebase';
 import type { User } from './firebase';
 import { BlockType } from '../world/block';
 
@@ -26,6 +26,8 @@ export interface GameSaveData {
   // Stats
   zombiesKilled: number;
   diamondsCollected: number;
+  recoveryKey?: string;
+  nameplates?: any[];
 }
 
 export const SAVE_VERSION = 1;
@@ -78,6 +80,23 @@ export async function loadGame(user: User): Promise<{ data: GameSaveData | null;
 }
 
 /**
+ * Delete game state from Firestore to reset progress
+ */
+export async function deleteGame(user: User): Promise<{ success: boolean; error?: string }> {
+  if (!IS_CONFIGURED || !db) {
+    return { success: false, error: 'Firebase not configured' };
+  }
+
+  try {
+    const saveRef = doc(db, 'saves', user.uid);
+    await deleteDoc(saveRef);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Unknown error resetting progress' };
+  }
+}
+
+/**
  * Collect current game state from all the live variables
  */
 export function collectSaveData(
@@ -91,7 +110,9 @@ export function collectSaveData(
   modifiedBlocks: Map<string, BlockType>,
   worldSeed: number,
   zombiesKilled: number,
-  diamondsCollected: number
+  diamondsCollected: number,
+  recoveryKey: string,
+  nameplates: any[]
 ): GameSaveData {
   // Serialize modified blocks map
   const blocksRecord: Record<string, number> = {};
@@ -116,7 +137,9 @@ export function collectSaveData(
     modifiedBlocks: blocksRecord,
     worldSeed,
     zombiesKilled,
-    diamondsCollected
+    diamondsCollected,
+    recoveryKey,
+    nameplates
   };
 }
 

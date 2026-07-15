@@ -13,6 +13,8 @@ export class LoginUI {
   private userChip: HTMLElement;
   private saveCallback: SaveCallback | null = null;
   private loadCallback: LoadCallback | null = null;
+  private resetCallback: (() => void) | null = null;
+  private restoreRequestCallback: ((key: string) => void) | null = null;
 
   constructor() {
     this.overlay = this.buildLoginOverlay();
@@ -156,6 +158,25 @@ export class LoginUI {
           🆕 New Game (Start Fresh)
         </button>
 
+        <!-- Restore from Secret Key -->
+        <button id="restore-key-btn" style="
+          width: 100%;
+          padding: 11px 20px;
+          background: rgba(16, 185, 129, 0.12);
+          color: rgba(167, 243, 208, 0.85);
+          border: 1px solid rgba(16, 185, 129, 0.35);
+          border-radius: 12px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          letter-spacing: 0.01em;
+          margin-top: 10px;
+        " onmouseover="this.style.background='rgba(16,185,129,0.22)';this.style.color='#6ee7b7'"
+           onmouseout="this.style.background='rgba(16,185,129,0.12)';this.style.color='rgba(167,243,208,0.85)'">
+          🔑 Restore from Secret Key
+        </button>
+
         <p style="margin-top: 20px; font-size: 11px; color: rgba(255,255,255,0.28); line-height: 1.5;">
           Cloud saves require Google sign-in. Guest progress is saved to browser storage and may be lost if cache is cleared.
         </p>
@@ -194,7 +215,10 @@ export class LoginUI {
         object-fit: cover;
         flex-shrink: 0;
       "/>
-      <span id="user-name" style="font-weight:600; font-size:12px; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>
+      <div style="display: flex; flex-direction: column; justify-content: center; text-align: left;">
+        <span id="user-name" style="font-weight:600; font-size:12px; max-width:120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>
+        <span id="user-key" style="font-size: 8px; color: #a7f3d0; opacity: 0.85; font-family: monospace; letter-spacing: 0.05em; margin-top: 1px;"></span>
+      </div>
 
       <button id="game-save-btn" title="Save game to cloud" style="
         background: linear-gradient(135deg, #4f46e5, #7c3aed);
@@ -224,6 +248,20 @@ export class LoginUI {
         white-space: nowrap;
       " onmouseover="this.style.background='rgba(99,102,241,0.3)';this.style.color='#fff'" onmouseout="this.style.background='rgba(99,102,241,0.15)';this.style.color='rgba(255,255,255,0.75)'">📂 Load</button>
 
+      <button id="game-reset-btn" title="Reset all progress and start fresh" style="
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(239, 68, 68, 0.4);
+        border-radius: 20px;
+        color: #fca5a5;
+        padding: 4px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        letter-spacing: 0.04em;
+        transition: all 0.2s;
+        white-space: nowrap;
+      " onmouseover="this.style.background='rgba(239, 68, 68, 0.3)';this.style.color='#fff'" onmouseout="this.style.background='rgba(239, 68, 68, 0.15)';this.style.color='#fca5a5'">🗑️ Reset</button>
+
       <button id="game-logout-btn" title="Sign out" style="
         background: none;
         border: none;
@@ -248,6 +286,21 @@ export class LoginUI {
     document.getElementById('game-load-btn')?.addEventListener('click', () => {
       this.loadCallback?.();
     });
+
+    // Reset
+    document.getElementById('game-reset-btn')?.addEventListener('click', () => {
+      if (confirm('🚨 WARNING: Are you absolutely sure you want to erase all your progress? This will delete your save data and restart the game from scratch. This action CANNOT be undone.')) {
+        this.resetCallback?.();
+      }
+    });
+
+    // Restore from secret key
+    document.getElementById('restore-key-btn')?.addEventListener('click', () => {
+      const key = prompt('🔑 Enter your Secret Recovery Key to restore progress:');
+      if (key && key.trim()) {
+        this.restoreRequestCallback?.(key.trim());
+      }
+    });
   }
 
   /** Called when user triggers Google login */
@@ -262,6 +315,8 @@ export class LoginUI {
 
   public onSave(cb: SaveCallback): void { this.saveCallback = cb; }
   public onLoad(cb: LoadCallback): void { this.loadCallback = cb; }
+  public onReset(cb: () => void): void { this.resetCallback = cb; }
+  public onRestoreRequest(cb: (key: string) => void): void { this.restoreRequestCallback = cb; }
   public onLogout(cb: () => void): void {
     document.getElementById('game-logout-btn')?.addEventListener('click', cb);
   }
@@ -284,25 +339,32 @@ export class LoginUI {
   }
 
   /** Show user chip with avatar / name after login */
-  public showUserChip(user: User | null): void {
+  public showUserChip(user: User | null, recoveryKey?: string): void {
     const chip = document.getElementById('user-chip');
     const avatar = document.getElementById('user-avatar') as HTMLImageElement;
     const name = document.getElementById('user-name');
+    const keyEl = document.getElementById('user-key');
     if (!chip) return;
+
+    const resetBtn = document.getElementById('game-reset-btn') as HTMLButtonElement;
 
     if (user) {
       if (avatar) avatar.src = user.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.displayName || 'User')}&background=4f46e5&color=fff&size=28`;
       if (name) name.textContent = user.displayName || user.email || 'Player';
+      if (keyEl) keyEl.textContent = recoveryKey ? `Key: ${recoveryKey}` : '';
+      if (resetBtn) { resetBtn.title = 'Reset cloud progress'; resetBtn.textContent = '🗑️ Reset'; }
       chip.style.display = 'flex';
     } else {
       // Guest mode
       if (avatar) avatar.src = `https://ui-avatars.com/api/?name=Guest&background=334155&color=94a3b8&size=28`;
       if (name) name.textContent = 'Guest';
+      if (keyEl) keyEl.textContent = recoveryKey ? `Key: ${recoveryKey}` : '';
       // Disable cloud save/load for guests
       const saveBtn = document.getElementById('game-save-btn') as HTMLButtonElement;
       const loadBtn = document.getElementById('game-load-btn') as HTMLButtonElement;
       if (saveBtn) { saveBtn.title = 'Sign in to save to cloud'; saveBtn.textContent = '💾 Local Save'; }
       if (loadBtn) { loadBtn.title = 'Sign in to load from cloud'; loadBtn.textContent = '📂 Local Load'; }
+      if (resetBtn) { resetBtn.title = 'Reset local progress'; resetBtn.textContent = '🗑️ Local Reset'; }
       chip.style.display = 'flex';
     }
   }

@@ -27,6 +27,12 @@ export class Player {
   public position = new THREE.Vector3(0, 40, 0);
   private velocity = new THREE.Vector3();
   private isGrounded = false;
+  public isUnderwater = false;
+  
+  // Oxygen & Drowning stats
+  public oxygen = 20;
+  public maxOxygen = 20;
+  private drowningTimer = 0;
 
   // Player Stats & Death (Killing option)
   public health = 20;
@@ -47,11 +53,13 @@ export class Player {
   private height = 1.8; // Player height Y
 
   // Input states
-  private keys: Record<string, boolean> = {};
+  public keys: Record<string, boolean> = {};
   private mouseSensitivity = 0.0022;
 
   // Mouse lock indicator
   public isLocked = false;
+  public isDriving = false;
+  public activeVehicle: any = null;
 
   // Camera View Mode (0 = First Person, 1 = Third Person Back, 2 = Third Person Front)
   public cameraMode = 0;
@@ -314,6 +322,13 @@ export class Player {
 
   public takeDamage(amount: number): void {
     if (this.isDead || this.flyMode) return;
+
+    // Hard Hat damage reduction (40% reduction)
+    const hasHardHat = (this.currentWeaponType === BlockType.HARD_HAT) || (this.leftHandBlock === BlockType.HARD_HAT);
+    if (hasHardHat) {
+      amount = Math.max(1, Math.round(amount * 0.6));
+    }
+
     this.health = Math.max(0, this.health - amount);
     if (this.health <= 0) {
       this.isDead = true;
@@ -325,6 +340,19 @@ export class Player {
     if (this.isDead) return;
     this.leftHandBlock = leftBlock;
     dt = Math.min(dt, 0.1);
+
+    const px = Math.round(this.position.x);
+    const pz = Math.round(this.position.z);
+    const blockAtEyes = this.world.getBlock(px, Math.floor(this.position.y + 1.62), pz);
+    this.isUnderwater = (blockAtEyes === BlockType.WATER);
+
+    if (this.isDriving) {
+      this.updateAvatarMesh(dt);
+      this.syncCameraView();
+      this.updateHeldWeapon(dt, activeBlock);
+      this.updateFPHands(dt);
+      return;
+    }
 
     // Apply movement inputs to velocity
     this.handleMovement(dt);
@@ -351,6 +379,33 @@ export class Player {
     if (this.position.y < -15) {
       this.spawnAtSurface(0, 0);
     }
+
+    // Oxygen depletion / regeneration & Drowning logic
+    const hasOxygenMask = (activeBlock === BlockType.OXYGEN_MASK) || (leftBlock === BlockType.OXYGEN_MASK);
+    const isDrivingSub = this.isDriving && this.activeVehicle && (this.activeVehicle.type === 'submarine');
+    if (hasOxygenMask || isDrivingSub) {
+      this.oxygen = this.maxOxygen;
+      this.drowningTimer = 0;
+    } else if (this.isUnderwater) {
+      this.oxygen = Math.max(0, this.oxygen - 1.33 * dt); // ~15 seconds of breath
+      if (this.oxygen <= 0) {
+        this.drowningTimer += dt;
+        if (this.drowningTimer >= 1.5) {
+          this.drowningTimer = 0;
+          this.takeDamage(2);
+          audio.playHurtSound();
+          (window as any).loginUI?.showToast("💧 Drowning! -2 Health (Equip Oxygen Mask 🤿!)", "error", 1000);
+          const flash = document.getElementById('damage-flash');
+          if (flash) {
+            flash.style.opacity = '0.35';
+            setTimeout(() => { flash.style.opacity = '0'; }, 200);
+          }
+        }
+      }
+    } else {
+      this.oxygen = Math.min(this.maxOxygen, this.oxygen + 5.0 * dt); // quick recovery on land
+      this.drowningTimer = 0;
+    }
   }
 
   private handleMovement(dt: number): void {
@@ -364,6 +419,76 @@ export class Player {
     if (this.keys['KeyD'] || this.keys['ArrowRight']) moveDir.add(right);
     if (this.keys['KeyA'] || this.keys['ArrowLeft']) moveDir.sub(right);
     moveDir.normalize();
+
+    // Check if player is in water column
+    const px = Math.round(this.position.x);
+    const py = Math.floor(this.position.y);
+    const pz = Math.round(this.position.z);
+    const blockAtFeet = this.world.getBlock(px, py, pz);
+    const blockAtWaist = this.world.getBlock(px, Math.floor(this.position.y + 0.9), pz);
+    const blockAtEyes = this.world.getBlock(px, Math.floor(this.position.y + 1.62), pz);
+    const inWater = (blockAtFeet === BlockType.WATER || blockAtWaist === BlockType.WATER || blockAtEyes === BlockType.WATER);
+
+    if (inWater && !this.flyMode) {
+      // Viscosity / fluid drag (x/z slows down, y is damped)
+      this.velocity.x += (moveDir.x * this.walkSpeed * 0.55 - this.velocity.x) * 6 * dt;
+      this.velocity.z += (moveDir.z * this.walkSpeed * 0.55 - this.velocity.z) * 6 * dt;
+
+      // Buoyancy force (fluid mechanics float)
+      // Water level is WATER_LEVEL (15)
+      const waterSurfaceY = 15.6;
+      const submersion = waterSurfaceY - this.position.y;
+      
+      const isSwimmingDown = (this.keys['ShiftLeft'] || this.keys['KeyC']);
+      
+      if (submersion > 0 && !isSwimmingDown) {
+        // Upward buoyancy push
+        const buoyancyForce = 18.0 * Math.min(submersion, 1.2);
+        this.velocity.y += buoyancyForce * dt;
+      }
+      
+      // Gravity pulls down (significantly reduced in fluid)
+      if (!isSwimmingDown) {
+        this.velocity.y -= this.gravity * 0.35 * dt;
+      }
+
+      // Swim controls (Space to swim up, ShiftLeft or KeyC to swim down)
+      if (this.keys['Space']) {
+        this.velocity.y = 3.2; // instant responsive swim up
+        this.isGrounded = false;
+      } else if (isSwimmingDown) {
+        this.velocity.y = -3.2; // instant responsive swim down (bypasses floatation)
+        this.isGrounded = false;
+      } else {
+        // Fluid drag on vertical velocity (slow hover)
+        this.velocity.y *= Math.max(0, 1 - 3.5 * dt);
+      }
+      return;
+    }
+
+    // Scaffolding climbing check
+    const bx = Math.round(this.position.x);
+    const by = Math.round(this.position.y + 0.1);
+    const bz = Math.round(this.position.z);
+    const currentBlock = this.world.getBlock(bx, by, bz);
+    const insideScaffold = (currentBlock === BlockType.SCAFFOLDING);
+
+    if (insideScaffold) {
+      this.velocity.x = moveDir.x * this.walkSpeed * 0.7;
+      this.velocity.z = moveDir.z * this.walkSpeed * 0.7;
+      if (this.keys['Space']) {
+        this.velocity.y = 4.0;
+        this.isGrounded = false;
+      } else if (this.keys['ShiftLeft'] || this.keys['KeyC']) {
+        this.velocity.y = -4.0;
+        this.isGrounded = false;
+      } else {
+        // Slow float hover
+        this.velocity.y *= 0.6;
+        if (Math.abs(this.velocity.y) < 0.05) this.velocity.y = 0;
+      }
+      return;
+    }
 
     const speed = this.flyMode ? this.flySpeed : this.walkSpeed;
 
@@ -838,6 +963,7 @@ export class Player {
       case BlockType.DEAD_BUSH: color = 0xa16207; break;
       case BlockType.BIRCH_WOOD: color = 0xf5f5f5; break;
       case BlockType.BIRCH_LEAVES: color = 0xa5d6a7; break;
+      case BlockType.OXYGEN_MASK: color = 0x06b6d4; break;
     }
 
     const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
@@ -856,7 +982,9 @@ export class Player {
            type === BlockType.RPG ||
            type === BlockType.AK47 ||
            type === BlockType.TORCH ||
-           type === BlockType.AXE;
+           type === BlockType.AXE ||
+           type === BlockType.SLEDGEHAMMER ||
+           type === BlockType.HARD_HAT;
   }
 
   private buildWeapon3DModel(type: BlockType): THREE.Group {
@@ -1059,6 +1187,30 @@ export class Player {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.12, 0.025), metalMat);
       edge.position.set(0.10, 0.14, 0);
       group.add(edge);
+    }
+    else if (type === BlockType.SLEDGEHAMMER) {
+      // Wood shaft
+      const woodMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.38, 0.02), woodMat);
+      shaft.position.y = -0.05;
+      group.add(shaft);
+
+      // Heavy metal sledgehammer head
+      const headMat = new THREE.MeshLambertMaterial({ color: 0x3f3f46 });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), headMat);
+      head.position.y = 0.16;
+      group.add(head);
+    }
+    else if (type === BlockType.HARD_HAT) {
+      // Yellow plastic hard hat dome
+      const hatMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.16), hatMat);
+      group.add(dome);
+
+      // Brim
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.18), hatMat);
+      brim.position.y = -0.04;
+      group.add(brim);
     }
 
     return group;
