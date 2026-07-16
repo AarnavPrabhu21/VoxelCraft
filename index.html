@@ -46,6 +46,9 @@
         <div class="hunger-bar-container" style="width: 180px; height: 12px; background-color: rgba(9, 9, 11, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);">
           <div id="hunger-fill" style="width: 100%; height: 100%; background: linear-gradient(to right, #f59e0b, #d97706); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1);"></div>
         </div>
+        <div class="entertainment-bar-container" style="width: 180px; height: 12px; background-color: rgba(9, 9, 11, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);">
+          <div id="entertainment-fill" style="width: 0%; height: 100%; background: linear-gradient(to right, #a855f7, #7c3aed); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1);"></div>
+        </div>
       </div>
 
       <!-- HUD Oxygen Bar -->
@@ -441,6 +444,12 @@
               <div class="phone-app-name" style="color: #c084fc; font-size: 10px;">Messages</div>
               <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Multiplayer Chat</div>
             </div>
+
+            <div class="phone-app" id="phone-app-camera">
+              <div class="phone-app-icon">📸</div>
+              <div class="phone-app-name" style="color: #22d3ee; font-size: 10px;">Camera</div>
+              <div style="font-size: 8px; color: #94a3b8; margin-top: 4px;">Selfie Mode</div>
+            </div>
           </div>
 
           <div style="flex: 1;"></div>
@@ -591,6 +600,62 @@
               <button id="phone-chat-send" style="background: #a855f7; border: none; border-radius: 6px; color: #fff; padding: 6px 12px; font-size: 10px; font-weight: bold; cursor: pointer;">Send</button>
             </div>
           </div>
+        </div>
+
+        <!-- CAMERA SUB-SCREEN -->
+        <div id="phone-camera-screen" style="display: none; flex-direction: column; flex: 1; overflow: hidden; position: relative;">
+          <div style="text-align: center; margin-bottom: 6px;">
+            <div style="font-size: 10px; text-transform: uppercase; color: #22d3ee; font-weight: 700;">Camera</div>
+            <div style="font-size: 14px; font-weight: 800; margin-top: 2px; color: #fff;">Selfie Viewfinder</div>
+          </div>
+          
+          <!-- Viewfinder Frame -->
+          <div style="flex: 1; position: relative; border: 2px solid rgba(255,255,255,0.15); border-radius: 8px; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center; min-height: 180px;">
+            <canvas id="phone-camera-canvas" style="width: 100%; height: 100%; object-fit: cover;"></canvas>
+            
+            <!-- Camera Grid lines for aesthetics -->
+            <div style="position: absolute; inset: 0; pointer-events: none; border: 1px dashed rgba(255,255,255,0.15); margin: 30% 0;"></div>
+            <div style="position: absolute; inset: 0; pointer-events: none; border: 1px dashed rgba(255,255,255,0.15); margin: 0 30%;"></div>
+            
+            <!-- Shutter Flash Effect -->
+            <div id="phone-camera-flash" style="display: none; position: absolute; inset: 0; background: #fff; z-index: 10; pointer-events: none;"></div>
+          </div>
+          
+          <!-- Camera Controls Footer -->
+          <div style="display: flex; align-items: center; justify-content: space-around; padding: 10px 0; margin-bottom: 4px;">
+            <!-- Gallery Thumbnail Preview -->
+            <div id="phone-camera-gallery-thumb" style="width: 32px; height: 32px; border-radius: 6px; border: 1.5px solid #fff; background: rgba(255,255,255,0.1); cursor: pointer; background-size: cover; background-position: center; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #64748b;">
+              🖼️
+            </div>
+            
+            <!-- Shutter Button -->
+            <button id="phone-camera-shutter" style="width: 48px; height: 48px; border-radius: 50%; border: 3px solid #fff; background: rgba(255,255,255,0.85); cursor: pointer; display: flex; align-items: center; justify-content: center; outline: none; transition: transform 0.15s, background 0.15s;">
+              <div style="width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid #000; background: transparent;"></div>
+            </button>
+            
+            <!-- Rotate View / Direction (aesthetic button) -->
+            <div id="phone-camera-rotate" style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.15); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #fff;">
+              🔄
+            </div>
+          </div>
+        </div>
+
+        <!-- GALLERY VIEWER SUB-SCREEN -->
+        <div id="phone-gallery-screen" style="display: none; flex-direction: column; flex: 1; overflow: hidden;">
+          <div style="text-align: center; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px;">
+            <button id="gallery-back-btn" style="background: rgba(255,255,255,0.15); border: none; color: #fff; padding: 4px 10px; font-size: 9px; border-radius: 6px; cursor: pointer; font-weight: bold;">← Camera</button>
+            <span style="font-size: 12px; font-weight: 800; color: #fff;">Photos</span>
+            <div style="width: 45px;"></div>
+          </div>
+          
+          <!-- Large Photo Display -->
+          <div style="flex: 1; border: 2px solid rgba(255,255,255,0.15); border-radius: 8px; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center;">
+            <img id="phone-gallery-img" style="max-width: 100%; max-height: 100%; object-fit: contain; display: none;" />
+            <div id="phone-gallery-empty" style="color: #64748b; font-size: 10px; text-align: center; padding: 20px;">
+              No Photos Taken Yet.<br>Go back and capture some selfies!
+            </div>
+          </div>
+          <div style="margin-bottom: 12px;"></div>
         </div>
 
         <div class="phone-home-button" id="phone-home-btn"></div>

@@ -16,6 +16,7 @@ export interface GameSaveData {
     z: number;
     health: number;
     hunger: number;
+    entertainment?: number;
     flyMode: boolean;
   };
   hotbarSlots: number[];
@@ -112,7 +113,8 @@ export function collectSaveData(
   zombiesKilled: number,
   diamondsCollected: number,
   recoveryKey: string,
-  nameplates: any[]
+  nameplates: any[],
+  playerEntertainment?: number
 ): GameSaveData {
   // Serialize modified blocks map
   const blocksRecord: Record<string, number> = {};
@@ -129,6 +131,7 @@ export function collectSaveData(
       z: Math.round(playerPos.z * 10) / 10,
       health: playerHealth,
       hunger: playerHunger,
+      entertainment: playerEntertainment ?? 0,
       flyMode
     },
     hotbarSlots: [...hotbarSlots],

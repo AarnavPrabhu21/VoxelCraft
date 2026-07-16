@@ -1319,6 +1319,13 @@ canvas {
   transform: scale(0.98);
 }
 
+#phone-camera-shutter:active {
+  transform: scale(0.88);
+}
+#phone-camera-gallery-thumb:active, #phone-camera-rotate:active {
+  transform: scale(0.9);
+}
+
 /* Keyframe animations */
 @keyframes titlePulse {
   from {

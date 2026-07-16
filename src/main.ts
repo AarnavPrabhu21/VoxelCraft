@@ -1429,6 +1429,7 @@ function triggerGameAction(button: number): void {
           kb.y = 0.25; // pop upward
           
           z.takeDamage(5, kb);
+          player.entertainment = Math.min(player.maxEntertainment, player.entertainment + 8.0);
           spawnBreakParticles(z.position.x, z.position.y + 0.8, z.position.z, BlockType.DIRT);
           shakeIntensity = 0.08;
           return; // Hit confirmed, don't mine block
@@ -1676,6 +1677,7 @@ function triggerGameAction(button: number): void {
         }
 
         world.setBlock(px, py, pz, activeBlockType);
+        player.entertainment = Math.min(player.maxEntertainment, player.entertainment + 5.0);
         audio.playPlaceSound();
         ui.consumeItemFromActiveSlot();
 
@@ -2035,9 +2037,17 @@ document.getElementById('phone-call-police')!.addEventListener('click', () => {
 
 // --- Mobile Phone App Handlers & Multi-Screen Navigation ---
 
+// --- Camera & Photo Gallery App State ---
+let isCameraAppOpen = false;
+let selfieRenderer: THREE.WebGLRenderer | null = null;
+let selfieCamera: THREE.PerspectiveCamera | null = null;
+let savedPhotoDataUrl: string | null = null;
+let phoneCameraMode: 'front' | 'back' = 'front';
+
 // Helper to close phone overlay and regain pointer lock
 function closePhoneOverlay() {
   document.getElementById('mobile-phone-overlay')!.classList.remove('active');
+  isCameraAppOpen = false;
   const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   if (!isTouch) {
     document.body.requestPointerLock();
@@ -2051,9 +2061,13 @@ document.getElementById('phone-home-btn')!.addEventListener('click', () => {
   const vehiclesScreen = document.getElementById('phone-vehicles-screen')!;
   const messagesScreen = document.getElementById('phone-messages-screen')!;
   const youtubeScreen = document.getElementById('phone-youtube-screen')!;
+  const cameraScreen = document.getElementById('phone-camera-screen')!;
+  const galleryScreen = document.getElementById('phone-gallery-screen')!;
 
   const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
   if (iframe) iframe.src = "";
+
+  isCameraAppOpen = false;
 
   if (homeScreen.style.display === 'none') {
     // Go back to home screen
@@ -2061,6 +2075,8 @@ document.getElementById('phone-home-btn')!.addEventListener('click', () => {
     vehiclesScreen.style.display = 'none';
     messagesScreen.style.display = 'none';
     youtubeScreen.style.display = 'none';
+    cameraScreen.style.display = 'none';
+    galleryScreen.style.display = 'none';
 
     // Reset YouTube view
     document.getElementById('yt-list-view')!.style.display = 'flex';
@@ -2085,6 +2101,106 @@ document.getElementById('phone-app-youtube')!.addEventListener('click', () => {
   audio.playClickSound();
   document.getElementById('phone-home-screen')!.style.display = 'none';
   document.getElementById('phone-youtube-screen')!.style.display = 'flex';
+});
+
+// Initialize Selfie Camera & Renderer when Camera App opens
+function initSelfieCamera() {
+  const canvas = document.getElementById('phone-camera-canvas') as HTMLCanvasElement;
+  if (!canvas) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width || 180;
+  const height = rect.height || 220;
+
+  canvas.width = width;
+  canvas.height = height;
+
+  if (!selfieCamera) {
+    selfieCamera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
+  }
+
+  if (!selfieRenderer) {
+    selfieRenderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      alpha: true,
+      preserveDrawingBuffer: true
+    });
+  }
+  selfieRenderer.setSize(width, height);
+}
+
+// App Click: Camera
+document.getElementById('phone-app-camera')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-camera-screen')!.style.display = 'flex';
+
+  isCameraAppOpen = true;
+
+  setTimeout(() => {
+    initSelfieCamera();
+  }, 50);
+});
+
+// Camera: Shutter Click (Take Photo)
+document.getElementById('phone-camera-shutter')!.addEventListener('click', () => {
+  if (!isCameraAppOpen || !selfieRenderer) return;
+
+  audio.playClickSound();
+  
+  const flash = document.getElementById('phone-camera-flash')!;
+  flash.style.display = 'block';
+  setTimeout(() => {
+    flash.style.display = 'none';
+  }, 100);
+
+  const canvas = document.getElementById('phone-camera-canvas') as HTMLCanvasElement;
+  if (canvas) {
+    savedPhotoDataUrl = canvas.toDataURL('image/png');
+    
+    const thumb = document.getElementById('phone-camera-gallery-thumb')!;
+    thumb.style.backgroundImage = `url(${savedPhotoDataUrl})`;
+    thumb.innerHTML = ""; // clear emoji
+
+    loginUI.showToast("📸 Photo saved to gallery!", "success", 2000);
+  }
+});
+
+// Camera: Open Gallery Thumbnail Click
+document.getElementById('phone-camera-gallery-thumb')!.addEventListener('click', () => {
+  audio.playClickSound();
+  isCameraAppOpen = false;
+
+  document.getElementById('phone-camera-screen')!.style.display = 'none';
+  document.getElementById('phone-gallery-screen')!.style.display = 'flex';
+
+  const galleryImg = document.getElementById('phone-gallery-img') as HTMLImageElement;
+  const galleryEmpty = document.getElementById('phone-gallery-empty')!;
+
+  if (savedPhotoDataUrl) {
+    galleryImg.src = savedPhotoDataUrl;
+    galleryImg.style.display = 'block';
+    galleryEmpty.style.display = 'none';
+  } else {
+    galleryImg.style.display = 'none';
+    galleryEmpty.style.display = 'block';
+  }
+});
+
+// Gallery: Back to Camera
+document.getElementById('gallery-back-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-gallery-screen')!.style.display = 'none';
+  document.getElementById('phone-camera-screen')!.style.display = 'flex';
+
+  isCameraAppOpen = true;
+});
+
+// Camera: Rotate View (Toggle Front / Rear Camera)
+document.getElementById('phone-camera-rotate')!.addEventListener('click', () => {
+  audio.playClickSound();
+  phoneCameraMode = (phoneCameraMode === 'front') ? 'back' : 'front';
+  loginUI.showToast(`🔄 Switched to ${phoneCameraMode === 'front' ? 'Front (Selfie)' : 'Rear'} Camera`, "success", 1500);
 });
 
 // YouTube: Back Button
@@ -3012,6 +3128,22 @@ function animate() {
     const decayRate = isMoving ? 0.035 : 0.015;
     player.hunger = Math.max(0, player.hunger - decayRate * dt);
 
+    // Entertainment system: decay slowly, and increase if watching YouTube
+    const ytScreen = document.getElementById('phone-youtube-screen');
+    const ytPlayer = document.getElementById('yt-player-view');
+    const phoneOverlay = document.getElementById('mobile-phone-overlay');
+    
+    // Check if YouTube is open and a video is playing
+    const isWatchingYT = phoneOverlay?.classList.contains('active') && 
+                          ytScreen?.style.display === 'flex' && 
+                          ytPlayer?.style.display === 'flex';
+                          
+    if (isWatchingYT) {
+      player.entertainment = Math.min(player.maxEntertainment, player.entertainment + 10.0 * dt);
+    } else {
+      player.entertainment = Math.max(0, player.entertainment - 0.2 * dt);
+    }
+
     // Zoom / Sniper Slot Switch Check
     if (isZoomed && ui.getActiveBlock() !== BlockType.SNIPER) {
       isZoomed = false;
@@ -3273,6 +3405,7 @@ function animate() {
         // Quest Kill Check
         if (!(z as any).questWasDead) {
           (z as any).questWasDead = true;
+          player.entertainment = Math.min(player.maxEntertainment, player.entertainment + 20.0);
           incrementZombieQuest();
 
           if ((z as any).tier === 'master') {
@@ -3301,6 +3434,7 @@ function animate() {
         z.update(dt, player.position, world, villagers, (_damage, knockback) => {
           // Callback: Player hit by Zombie
           player.takeDamage(4); // Reduce health
+          player.entertainment = Math.min(player.maxEntertainment, player.entertainment + 6.0);
           audio.playHurtSound();
 
           // Trigger fullscreen red damage flash in UI
@@ -3604,6 +3738,13 @@ function animate() {
     hungerFill.style.width = `${hungerPercent}%`;
   }
 
+  // Sync entertainment bar GUI gauge
+  const entertainmentFill = document.getElementById('entertainment-fill');
+  if (entertainmentFill) {
+    const entPercent = (player.entertainment / player.maxEntertainment) * 100;
+    entertainmentFill.style.width = `${entPercent}%`;
+  }
+
   // Sync oxygen bar GUI gauge
   const oxygenFill = document.getElementById('oxygen-fill');
   const oxygenContainer = document.getElementById('oxygen-bar-container');
@@ -3651,6 +3792,48 @@ function animate() {
 
   // Draw WebGL scene
   renderer.render(scene, camera);
+
+  // Selfie camera rendering for Camera App
+  if (isCameraAppOpen && selfieRenderer && selfieCamera) {
+    const wasVisible = player.mesh.visible;
+
+    if (phoneCameraMode === 'front') {
+      player.mesh.visible = true; // force player mesh visible for selfie
+
+      const yaw = player.camera.rotation.y;
+      const distance = 2.2;
+      selfieCamera.position.set(
+        player.position.x + Math.sin(yaw) * distance, // opposite side to see face!
+        player.position.y + 1.45,
+        player.position.z + Math.cos(yaw) * distance
+      );
+      selfieCamera.lookAt(player.position.x, player.position.y + 1.25, player.position.z);
+    } else {
+      player.mesh.visible = false; // Hide player mesh for rear camera view
+
+      const yaw = player.camera.rotation.y;
+      const pitch = player.camera.rotation.x;
+
+      // Position the camera at the player's head/eyes
+      selfieCamera.position.set(
+        player.position.x,
+        player.position.y + 1.50,
+        player.position.z
+      );
+
+      // Look in the direction the player is looking
+      const lookTarget = new THREE.Vector3(
+        player.position.x - Math.sin(yaw) * Math.cos(pitch) * 10,
+        player.position.y + 1.50 + Math.sin(pitch) * 10,
+        player.position.z - Math.cos(yaw) * Math.cos(pitch) * 10
+      );
+      selfieCamera.lookAt(lookTarget);
+    }
+
+    selfieRenderer.render(scene, selfieCamera);
+
+    player.mesh.visible = wasVisible; // restore original visibility state
+  }
 }
 
 // 11. Handle Resizes
@@ -3687,6 +3870,7 @@ function applyLoadedSave(data: any): void {
     player.teleport(data.player.x, data.player.y, data.player.z);
     player.health = Math.min(player.maxHealth, Math.max(1, data.player.health ?? player.maxHealth));
     player.hunger = Math.min(player.maxHunger, Math.max(0, data.player.hunger ?? player.maxHunger));
+    player.entertainment = Math.min(player.maxEntertainment, Math.max(0, data.player.entertainment ?? 0));
     if (data.player.flyMode !== undefined) player.flyMode = data.player.flyMode;
   }
 
@@ -3752,7 +3936,8 @@ async function triggerSave(): Promise<void> {
     questZombiesCount,
     questDiamondsCount,
     currentRecoveryKey,
-    nameplatesData
+    nameplatesData,
+    player.entertainment
   );
 
   if (currentUser && IS_CONFIGURED) {

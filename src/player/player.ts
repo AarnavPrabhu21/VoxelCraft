@@ -39,6 +39,8 @@ export class Player {
   public maxHealth = 20;
   public hunger = 20;
   public maxHunger = 20;
+  public entertainment = 0;
+  public maxEntertainment = 100;
   public isDead = false;
   
   // Movement settings
