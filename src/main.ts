@@ -2063,20 +2063,35 @@ document.getElementById('phone-home-btn')!.addEventListener('click', () => {
   const youtubeScreen = document.getElementById('phone-youtube-screen')!;
   const cameraScreen = document.getElementById('phone-camera-screen')!;
   const galleryScreen = document.getElementById('phone-gallery-screen')!;
+    const skinScreen = document.getElementById('phone-skin-screen')!;
+    const musicScreen = document.getElementById('phone-music-screen')!;
 
-  const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
-  if (iframe) iframe.src = "";
+    const iframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+    if (iframe) iframe.src = "";
 
-  isCameraAppOpen = false;
+    const musicIframe = document.getElementById('music-iframe') as HTMLIFrameElement;
+    if (musicIframe) musicIframe.src = "";
 
-  if (homeScreen.style.display === 'none') {
-    // Go back to home screen
-    homeScreen.style.display = 'flex';
-    vehiclesScreen.style.display = 'none';
-    messagesScreen.style.display = 'none';
-    youtubeScreen.style.display = 'none';
-    cameraScreen.style.display = 'none';
-    galleryScreen.style.display = 'none';
+    const vinyl = document.getElementById('music-vinyl');
+    if (vinyl) vinyl.style.animationPlayState = 'paused';
+
+    const visualizerBars = document.querySelectorAll('#music-visualizer .music-bar');
+    visualizerBars.forEach(bar => {
+      (bar as HTMLElement).style.animationPlayState = 'paused';
+    });
+
+    isCameraAppOpen = false;
+
+    if (homeScreen.style.display === 'none') {
+      // Go back to home screen
+      homeScreen.style.display = 'flex';
+      vehiclesScreen.style.display = 'none';
+      messagesScreen.style.display = 'none';
+      youtubeScreen.style.display = 'none';
+      cameraScreen.style.display = 'none';
+      galleryScreen.style.display = 'none';
+      skinScreen.style.display = 'none';
+      musicScreen.style.display = 'none';
 
     // Reset YouTube view
     document.getElementById('yt-list-view')!.style.display = 'flex';
@@ -2201,6 +2216,102 @@ document.getElementById('phone-camera-rotate')!.addEventListener('click', () => 
   audio.playClickSound();
   phoneCameraMode = (phoneCameraMode === 'front') ? 'back' : 'front';
   loginUI.showToast(`🔄 Switched to ${phoneCameraMode === 'front' ? 'Front (Selfie)' : 'Rear'} Camera`, "success", 1500);
+});
+
+// App Click: VoxelSkin (Customization)
+document.getElementById('phone-app-skin')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-skin-screen')!.style.display = 'flex';
+
+  // Populate UI inputs with current player customization state
+  (document.getElementById('skin-name-input') as HTMLInputElement).value = player.customization.name;
+  (document.getElementById('skin-gender-select') as HTMLSelectElement).value = player.customization.gender;
+  (document.getElementById('skin-tone-select') as HTMLSelectElement).value = '0x' + player.customization.skinColor.toString(16).toLowerCase();
+  (document.getElementById('skin-mouth-select') as HTMLSelectElement).value = player.customization.mouthType;
+  (document.getElementById('skin-eye-select') as HTMLSelectElement).value = '0x' + player.customization.eyeColor.toString(16).toLowerCase();
+  (document.getElementById('skin-hair-select') as HTMLSelectElement).value = '0x' + player.customization.hairColor.toString(16).toLowerCase();
+  (document.getElementById('skin-shirt-select') as HTMLSelectElement).value = '0x' + player.customization.shirtColor.toString(16).toLowerCase();
+  (document.getElementById('skin-pants-select') as HTMLSelectElement).value = '0x' + player.customization.pantsColor.toString(16).toLowerCase();
+  
+  const hatToggle = document.getElementById('skin-hat-toggle') as HTMLSelectElement;
+  hatToggle.value = player.customization.hasCap ? 'yes' : 'no';
+  
+  const optionsContainer = document.getElementById('skin-hat-options-container')!;
+  if (player.customization.hasCap) {
+    optionsContainer.style.display = 'flex';
+  } else {
+    optionsContainer.style.display = 'none';
+  }
+
+  (document.getElementById('skin-hat-type') as HTMLSelectElement).value = player.customization.capType;
+  (document.getElementById('skin-hat-color') as HTMLSelectElement).value = '0x' + player.customization.capColor.toString(16).toLowerCase();
+});
+
+// Wear Hat Toggle Listener
+document.getElementById('skin-hat-toggle')!.addEventListener('change', (e) => {
+  const select = e.target as HTMLSelectElement;
+  const container = document.getElementById('skin-hat-options-container')!;
+  if (select.value === 'yes') {
+    container.style.display = 'flex';
+  } else {
+    container.style.display = 'none';
+  }
+});
+
+// Apply Styling Click
+document.getElementById('skin-apply-btn')!.addEventListener('click', () => {
+  audio.playClickSound();
+
+  const nameVal = (document.getElementById('skin-name-input') as HTMLInputElement).value.trim();
+  player.customization.name = nameVal || "Player";
+  player.customization.gender = (document.getElementById('skin-gender-select') as HTMLSelectElement).value as 'male' | 'female';
+  player.customization.skinColor = Number((document.getElementById('skin-tone-select') as HTMLSelectElement).value);
+  player.customization.mouthType = (document.getElementById('skin-mouth-select') as HTMLSelectElement).value as 'happy' | 'sad' | 'neutral';
+  player.customization.eyeColor = Number((document.getElementById('skin-eye-select') as HTMLSelectElement).value);
+  player.customization.hairColor = Number((document.getElementById('skin-hair-select') as HTMLSelectElement).value);
+  player.customization.shirtColor = Number((document.getElementById('skin-shirt-select') as HTMLSelectElement).value);
+  player.customization.pantsColor = Number((document.getElementById('skin-pants-select') as HTMLSelectElement).value);
+
+  const hatToggle = (document.getElementById('skin-hat-toggle') as HTMLSelectElement).value;
+  player.customization.hasCap = (hatToggle === 'yes');
+  player.customization.capType = (document.getElementById('skin-hat-type') as HTMLSelectElement).value as 'baseball' | 'fedora' | 'crown' | 'wizard';
+  player.customization.capColor = Number((document.getElementById('skin-hat-color') as HTMLSelectElement).value);
+
+  // Trigger avatar mesh update instantly
+  player.updateCustomization();
+
+  loginUI.showToast("✨ Character styling updated instantly!", "success", 2000);
+
+  // Save the custom skin configuration
+  triggerSave();
+});
+
+// App Click: VoxelMusic (Play Playlist)
+document.getElementById('phone-app-music')!.addEventListener('click', () => {
+  audio.playClickSound();
+  document.getElementById('phone-home-screen')!.style.display = 'none';
+  document.getElementById('phone-music-screen')!.style.display = 'flex';
+
+  const musicIframe = document.getElementById('music-iframe') as HTMLIFrameElement;
+  if (musicIframe) {
+    // Embed the requested playlist link with autoplay and clean UI parameters
+    musicIframe.src = "https://www.youtube.com/embed/ru_5PA8cwkE?list=RDru_5PA8cwkE&autoplay=1&enablejsapi=1";
+  }
+
+  // Spin the vinyl disc
+  const vinyl = document.getElementById('music-vinyl');
+  if (vinyl) {
+    vinyl.style.animationPlayState = 'running';
+  }
+
+  // Start visualizer animation bounces
+  const visualizerBars = document.querySelectorAll('#music-visualizer .music-bar');
+  visualizerBars.forEach(bar => {
+    (bar as HTMLElement).style.animationPlayState = 'running';
+  });
+
+  loginUI.showToast("🎵 Playing playlist mix!", "success", 1500);
 });
 
 // YouTube: Back Button
@@ -3803,9 +3914,9 @@ function animate() {
       const yaw = player.camera.rotation.y;
       const distance = 2.2;
       selfieCamera.position.set(
-        player.position.x + Math.sin(yaw) * distance, // opposite side to see face!
+        player.position.x - Math.sin(yaw) * distance,
         player.position.y + 1.45,
-        player.position.z + Math.cos(yaw) * distance
+        player.position.z - Math.cos(yaw) * distance
       );
       selfieCamera.lookAt(player.position.x, player.position.y + 1.25, player.position.z);
     } else {
@@ -3871,6 +3982,10 @@ function applyLoadedSave(data: any): void {
     player.health = Math.min(player.maxHealth, Math.max(1, data.player.health ?? player.maxHealth));
     player.hunger = Math.min(player.maxHunger, Math.max(0, data.player.hunger ?? player.maxHunger));
     player.entertainment = Math.min(player.maxEntertainment, Math.max(0, data.player.entertainment ?? 0));
+    if (data.player.customization) {
+      Object.assign(player.customization, data.player.customization);
+      player.updateCustomization();
+    }
     if (data.player.flyMode !== undefined) player.flyMode = data.player.flyMode;
   }
 
@@ -3937,7 +4052,8 @@ async function triggerSave(): Promise<void> {
     questDiamondsCount,
     currentRecoveryKey,
     nameplatesData,
-    player.entertainment
+    player.entertainment,
+    player.customization
   );
 
   if (currentUser && IS_CONFIGURED) {
@@ -4689,7 +4805,7 @@ function setupMobileUI(): void {
 
   document.getElementById('mbtn-camera')?.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    player.cameraMode = (player.cameraMode + 1) % 3;
+    player.cameraMode = (player.cameraMode + 1) % 4;
     audio.playClickSound();
   });
 }

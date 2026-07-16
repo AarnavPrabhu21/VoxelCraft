@@ -17,6 +17,19 @@ export interface GameSaveData {
     health: number;
     hunger: number;
     entertainment?: number;
+    customization?: {
+      name: string;
+      gender: string;
+      skinColor: number;
+      shirtColor: number;
+      pantsColor: number;
+      eyeColor: number;
+      mouthType: string;
+      hairColor: number;
+      hasCap: boolean;
+      capType: string;
+      capColor: number;
+    };
     flyMode: boolean;
   };
   hotbarSlots: number[];
@@ -114,7 +127,8 @@ export function collectSaveData(
   diamondsCollected: number,
   recoveryKey: string,
   nameplates: any[],
-  playerEntertainment?: number
+  playerEntertainment?: number,
+  playerCustomization?: any
 ): GameSaveData {
   // Serialize modified blocks map
   const blocksRecord: Record<string, number> = {};
@@ -132,6 +146,7 @@ export function collectSaveData(
       health: playerHealth,
       hunger: playerHunger,
       entertainment: playerEntertainment ?? 0,
+      customization: playerCustomization,
       flyMode
     },
     hotbarSlots: [...hotbarSlots],

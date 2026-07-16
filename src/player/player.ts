@@ -68,12 +68,32 @@ export class Player {
 
   // Player Mesh (for 3rd person rendering)
   public mesh = new THREE.Group();
-  private head!: THREE.Mesh;
-  private torso!: THREE.Mesh;
-  private leftArm!: THREE.Group;
-  private rightArm!: THREE.Group;
-  private leftLeg!: THREE.Group;
-  private rightLeg!: THREE.Group;
+  public head!: THREE.Mesh;
+  public torso!: THREE.Mesh;
+  public leftArm!: THREE.Group;
+  public rightArm!: THREE.Group;
+  public leftLeg!: THREE.Group;
+  public rightLeg!: THREE.Group;
+
+  public leftArmMesh!: THREE.Mesh;
+  public rightArmMesh!: THREE.Mesh;
+  public leftLegMesh!: THREE.Mesh;
+  public rightLegMesh!: THREE.Mesh;
+  public nameTagMesh: THREE.Mesh | null = null;
+
+  public customization = {
+    name: "Steve",
+    gender: "male" as 'male' | 'female',
+    skinColor: 0xffdbac,
+    shirtColor: 0x008080,
+    pantsColor: 0x3333cc,
+    eyeColor: 0x3b82f6,
+    mouthType: "happy" as 'happy' | 'sad' | 'neutral',
+    hairColor: 0x78350f,
+    hasCap: false,
+    capType: "baseball" as 'baseball' | 'fedora' | 'crown' | 'wizard',
+    capColor: 0xef4444
+  };
 
   // Step sound timer
   private stepTimer = 0;
@@ -89,13 +109,16 @@ export class Player {
     this.buildPlayerMesh();
     this.buildFPHands();
     this.setupInputs();
+
+    // Run first customization update to set up default face, hair, and nametag
+    this.updateCustomization();
   }
 
   // Construct a detailed 3D blocky avatar (skin, cyan shirt, dark blue pants)
   private buildPlayerMesh(): void {
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xffdbac });
-    const shirtMat = new THREE.MeshLambertMaterial({ color: 0x008080 });
-    const pantsMat = new THREE.MeshLambertMaterial({ color: 0x3333cc });
+    const skinMat = new THREE.MeshLambertMaterial({ color: this.customization.skinColor });
+    const shirtMat = new THREE.MeshLambertMaterial({ color: this.customization.shirtColor });
+    const pantsMat = new THREE.MeshLambertMaterial({ color: this.customization.pantsColor });
     
     // Head: centered at Y=1.5 relative to feet, 0.32 size
     const headGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
@@ -113,35 +136,288 @@ export class Player {
     this.leftArm = new THREE.Group();
     this.leftArm.position.set(-0.25, 1.25, 0);
     const armGeo = new THREE.BoxGeometry(0.11, 0.5, 0.11);
-    const leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
-    leftArmMesh.position.y = -0.25; // Center of arm 0.25 units below shoulder pivot
-    this.leftArm.add(leftArmMesh);
+    this.leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    this.leftArmMesh.position.y = -0.25; // Center of arm 0.25 units below shoulder pivot
+    this.leftArm.add(this.leftArmMesh);
     this.mesh.add(this.leftArm);
 
     // Right Arm Group (Pivot at Y=1.25)
     this.rightArm = new THREE.Group();
     this.rightArm.position.set(0.25, 1.25, 0);
-    const rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
-    rightArmMesh.position.y = -0.25;
-    this.rightArm.add(rightArmMesh);
+    this.rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    this.rightArmMesh.position.y = -0.25;
+    this.rightArm.add(this.rightArmMesh);
     this.mesh.add(this.rightArm);
 
     // Left Leg Group (Pivot at Y=0.7)
     this.leftLeg = new THREE.Group();
     this.leftLeg.position.set(-0.11, 0.7, 0);
     const legGeo = new THREE.BoxGeometry(0.13, 0.7, 0.13);
-    const leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
-    leftLegMesh.position.y = -0.35; // Center of leg 0.35 units below hip pivot
-    this.leftLeg.add(leftLegMesh);
+    this.leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    this.leftLegMesh.position.y = -0.35; // Center of leg 0.35 units below hip pivot
+    this.leftLeg.add(this.leftLegMesh);
     this.mesh.add(this.leftLeg);
 
     // Right Leg Group (Pivot at Y=0.7)
     this.rightLeg = new THREE.Group();
     this.rightLeg.position.set(0.11, 0.7, 0);
-    const rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
-    rightLegMesh.position.y = -0.35;
-    this.rightLeg.add(rightLegMesh);
+    this.rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
+    this.rightLegMesh.position.y = -0.35;
+    this.rightLeg.add(this.rightLegMesh);
     this.mesh.add(this.rightLeg);
+  }
+
+  public updateNameTag(name: string): void {
+    if (this.nameTagMesh) {
+      this.mesh.remove(this.nameTagMesh);
+      this.nameTagMesh = null;
+    }
+
+    if (!name) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+      ctx.beginPath();
+      ctx.roundRect(4, 4, 248, 56, 12);
+      ctx.fill();
+
+      // border
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(name, 128, 32);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      side: THREE.DoubleSide
+    });
+    const geo = new THREE.PlaneGeometry(0.8, 0.2);
+    this.nameTagMesh = new THREE.Mesh(geo, mat);
+    this.nameTagMesh.position.set(0, 1.85, 0);
+    this.mesh.add(this.nameTagMesh);
+  }
+
+  public updateCustomization(): void {
+    if (this.head && this.head.material) {
+      (this.head.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.skinColor));
+    }
+    if (this.torso && this.torso.material) {
+      (this.torso.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.shirtColor));
+    }
+    if (this.leftArmMesh && this.leftArmMesh.material) {
+      (this.leftArmMesh.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.shirtColor));
+    }
+    if (this.rightArmMesh && this.rightArmMesh.material) {
+      (this.rightArmMesh.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.shirtColor));
+    }
+    if (this.leftLegMesh && this.leftLegMesh.material) {
+      (this.leftLegMesh.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.pantsColor));
+    }
+    if (this.rightLegMesh && this.rightLegMesh.material) {
+      (this.rightLegMesh.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.pantsColor));
+    }
+
+    for (let i = this.head.children.length - 1; i >= 0; i--) {
+      const child = this.head.children[i];
+      if (child.name.startsWith("custom_")) {
+        this.head.remove(child);
+      }
+    }
+
+    const noseMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.skinColor) });
+    noseMat.color.multiplyScalar(0.9);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), noseMat);
+    nose.position.set(0, -0.02, -0.17); // Z-inverted to face front (negative Z)
+    nose.name = "custom_nose";
+    this.head.add(nose);
+
+    const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const pupilMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.eyeColor) });
+    const eyeGeo = new THREE.BoxGeometry(0.06, 0.06, 0.02);
+    const pupilGeo = new THREE.BoxGeometry(0.04, 0.06, 0.02);
+
+    const lEyeWhite = new THREE.Mesh(eyeGeo, whiteMat);
+    lEyeWhite.position.set(-0.07, 0.04, -0.16);
+    lEyeWhite.name = "custom_leye_white";
+    this.head.add(lEyeWhite);
+
+    const lEyePupil = new THREE.Mesh(pupilGeo, pupilMat);
+    lEyePupil.position.set(-0.08, 0.04, -0.165);
+    lEyePupil.name = "custom_leye_pupil";
+    this.head.add(lEyePupil);
+
+    const rEyeWhite = new THREE.Mesh(eyeGeo, whiteMat);
+    rEyeWhite.position.set(0.07, 0.04, -0.16);
+    rEyeWhite.name = "custom_reye_white";
+    this.head.add(rEyeWhite);
+
+    const rEyePupil = new THREE.Mesh(pupilGeo, pupilMat);
+    rEyePupil.position.set(0.08, 0.04, -0.165);
+    rEyePupil.name = "custom_reye_pupil";
+    this.head.add(rEyePupil);
+
+    const mouthColor = 0xb91c1c;
+    const mouthMat = new THREE.MeshLambertMaterial({ color: mouthColor });
+    if (this.customization.mouthType === 'happy') {
+      const center = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.02), mouthMat);
+      center.position.set(0, -0.08, -0.16);
+      center.name = "custom_mouth_c";
+      this.head.add(center);
+
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), mouthMat);
+      left.position.set(-0.055, -0.065, -0.16);
+      left.name = "custom_mouth_l";
+      this.head.add(left);
+
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), mouthMat);
+      right.position.set(0.055, -0.065, -0.16);
+      right.name = "custom_mouth_r";
+      this.head.add(right);
+    } else if (this.customization.mouthType === 'sad') {
+      const center = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.02), mouthMat);
+      center.position.set(0, -0.06, -0.16);
+      center.name = "custom_mouth_c";
+      this.head.add(center);
+
+      const left = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), mouthMat);
+      left.position.set(-0.055, -0.075, -0.16);
+      left.name = "custom_mouth_l";
+      this.head.add(left);
+
+      const right = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), mouthMat);
+      right.position.set(0.055, -0.075, -0.16);
+      right.name = "custom_mouth_r";
+      this.head.add(right);
+    } else {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.02), mouthMat);
+      line.position.set(0, -0.07, -0.16);
+      line.name = "custom_mouth_line";
+      this.head.add(line);
+    }
+
+    const hairMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.hairColor) });
+    const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.06), hairMat);
+    backHair.position.set(0, 0.06, 0.14); // Hair at the back (positive Z)
+    backHair.name = "custom_hair_back";
+    this.head.add(backHair);
+
+    const topHair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.34), hairMat);
+    topHair.position.set(0, 0.17, 0);
+    topHair.name = "custom_hair_top";
+    this.head.add(topHair);
+
+    if (this.customization.gender === 'female') {
+      const leftLock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), hairMat);
+      leftLock.position.set(-0.155, -0.08, -0.05); // locks towards front
+      leftLock.name = "custom_hair_llock";
+      this.head.add(leftLock);
+
+      const rightLock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), hairMat);
+      rightLock.position.set(0.155, -0.08, -0.05);
+      rightLock.name = "custom_hair_rlock";
+      this.head.add(rightLock);
+    } else {
+      const leftLock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), hairMat);
+      leftLock.position.set(-0.155, 0.08, -0.05);
+      leftLock.name = "custom_hair_llock";
+      this.head.add(leftLock);
+
+      const rightLock = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), hairMat);
+      rightLock.position.set(0.155, 0.08, -0.05);
+      rightLock.name = "custom_hair_rlock";
+      this.head.add(rightLock);
+    }
+
+    if (this.customization.hasCap) {
+      const hatMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.capColor) });
+      if (this.customization.capType === 'baseball') {
+        const dome = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.34), hatMat);
+        dome.position.set(0, 0.19, 0);
+        dome.name = "custom_hat_dome";
+        this.head.add(dome);
+
+        const brim = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.12), hatMat);
+        brim.position.set(0, 0.16, -0.21); // Visor pointing forward
+        brim.name = "custom_hat_brim";
+        this.head.add(brim);
+      } else if (this.customization.capType === 'fedora') {
+        const brim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.44), hatMat);
+        brim.position.set(0, 0.16, 0);
+        brim.name = "custom_hat_brim";
+        this.head.add(brim);
+
+        const dome = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.10, 0.30), hatMat);
+        dome.position.set(0, 0.22, 0);
+        dome.name = "custom_hat_dome";
+        this.head.add(dome);
+
+        const ribbonMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.02, 0.31), ribbonMat);
+        ribbon.position.set(0, 0.18, 0);
+        ribbon.name = "custom_hat_ribbon";
+        this.head.add(ribbon);
+      } else if (this.customization.capType === 'crown') {
+        const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const gemMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.34), goldMat);
+        band.position.set(0, 0.18, 0);
+        band.name = "custom_hat_band";
+        this.head.add(band);
+
+        const positions = [
+          [-0.14, 0.21, -0.14],
+          [0.14, 0.21, -0.14],
+          [-0.14, 0.21, 0.14],
+          [0.14, 0.21, 0.14]
+        ];
+        positions.forEach((pos, idx) => {
+          const spike = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), goldMat);
+          spike.position.set(pos[0], pos[1], pos[2]);
+          spike.name = `custom_hat_spike_${idx}`;
+          this.head.add(spike);
+
+          const gem = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.025), gemMat);
+          gem.position.set(pos[0], pos[1] + 0.04, pos[2]);
+          gem.name = `custom_hat_gem_${idx}`;
+          this.head.add(gem);
+        });
+      } else if (this.customization.capType === 'wizard') {
+        const brim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.44), hatMat);
+        brim.position.set(0, 0.16, 0);
+        brim.name = "custom_hat_brim";
+        this.head.add(brim);
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), hatMat);
+        base.position.set(0, 0.22, 0);
+        base.name = "custom_hat_base";
+        this.head.add(base);
+
+        const mid = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), hatMat);
+        mid.position.set(0, 0.32, 0.02); // tip pointing slightly backwards
+        mid.name = "custom_hat_mid";
+        this.head.add(mid);
+
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), hatMat);
+        tip.position.set(0, 0.42, 0.05);
+        tip.name = "custom_hat_tip";
+        this.head.add(tip);
+      }
+    }
+
+    this.updateNameTag(this.customization.name);
   }
 
   // ── Build the two always-visible first-person hand meshes ──
@@ -252,10 +528,10 @@ export class Player {
 
 
 
-      // Cycle camera modes with 'V' or 'F5' key
-      if (e.code === 'KeyV' || e.code === 'F5') {
+      // Cycle camera modes with 'V' key (First -> 3rd Back -> 3rd Front -> 4th Person)
+      if (e.code === 'KeyV') {
         e.preventDefault();
-        this.cameraMode = (this.cameraMode + 1) % 3;
+        this.cameraMode = (this.cameraMode + 1) % 4;
         audio.playClickSound();
       }
 
@@ -600,11 +876,22 @@ export class Player {
     // Position mesh at player feet
     this.mesh.position.copy(this.position);
 
-    // Rotate player mesh horizontally to face direction camera is looking
-    this.mesh.rotation.y = this.camera.rotation.y;
-
-    // Tilt head vertically to face direction camera is pointing
-    this.head.rotation.x = this.camera.rotation.x;
+    if (this.cameraMode === 3) {
+      const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
+      if (horizSpeed > 0.05) {
+        // Face the direction of horizontal movement
+        const targetAngle = Math.atan2(-this.velocity.x, -this.velocity.z);
+        let diff = targetAngle - this.mesh.rotation.y;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        this.mesh.rotation.y += diff * 10 * dt;
+      }
+      this.head.rotation.x = 0; // head faces straight in 4th person mode
+    } else {
+      // Rotate player mesh horizontally to face direction camera is looking
+      this.mesh.rotation.y = this.camera.rotation.y;
+      // Tilt head vertically to face direction camera is pointing
+      this.head.rotation.x = this.camera.rotation.x;
+    }
 
     // Visibility in First Person mode
     if (this.cameraMode === 0) {
@@ -694,6 +981,30 @@ export class Player {
       const camPos = headPos.clone().addScaledVector(frontDir, cameraDistance);
       this.camera.position.copy(camPos);
       // Force camera to point back at the character's head
+      this.camera.lookAt(headPos);
+    } else if (this.cameraMode === 3) {
+      // 4. 4TH PERSON VIEW (High-Angle Orbiting Cinematic Camera)
+      const yaw = this.camera.rotation.y;
+      // Force a looking-down pitch angle so it always looks at player overhead
+      const pitch = Math.min(-0.35, this.camera.rotation.x);
+      
+      const dir = new THREE.Vector3(
+        -Math.sin(yaw) * Math.cos(pitch),
+        Math.sin(pitch),
+        -Math.cos(yaw) * Math.cos(pitch)
+      ).normalize();
+      
+      const targetDist = 5.5; // Orbit further away for wide drone perspective
+      const backDir = dir.clone().negate().normalize();
+      
+      const raycastResult = this.world.raycast(headPos, backDir, targetDist);
+      let cameraDistance = targetDist;
+      if (raycastResult && raycastResult.hit) {
+        cameraDistance = Math.max(0.4, raycastResult.point.distanceTo(headPos) - 0.25);
+      }
+      
+      const camPos = headPos.clone().addScaledVector(backDir, cameraDistance);
+      this.camera.position.copy(camPos);
       this.camera.lookAt(headPos);
     }
   }

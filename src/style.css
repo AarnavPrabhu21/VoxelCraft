@@ -1326,6 +1326,26 @@ canvas {
   transform: scale(0.9);
 }
 
+/* Visible premium scrollbar for VoxelSkin customization app and other mobile scroll areas */
+#phone-skin-screen::-webkit-scrollbar,
+#phone-messages-screen-list::-webkit-scrollbar {
+  width: 5px;
+}
+#phone-skin-screen::-webkit-scrollbar-track,
+#phone-messages-screen-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 4px;
+}
+#phone-skin-screen::-webkit-scrollbar-thumb,
+#phone-messages-screen-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+}
+#phone-skin-screen::-webkit-scrollbar-thumb:hover,
+#phone-messages-screen-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
 /* Keyframe animations */
 @keyframes titlePulse {
   from {
@@ -1333,6 +1353,23 @@ canvas {
   }
   to {
     filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.4)) drop-shadow(0 0 2px rgba(6, 182, 212, 0.4));
+  }
+}
+
+/* Vinyl Disc spinning animation */
+@keyframes spin {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Music Visualizer bar bouncers */
+@keyframes bounceBar {
+  0% {
+    height: 4px;
+  }
+  100% {
+    height: 22px;
   }
 }
 
