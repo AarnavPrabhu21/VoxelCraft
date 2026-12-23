@@ -24,3 +24,16 @@ dist-ssr
 *.sw?
 .env 
 .env.local
+
+
+# OS / sensitive / build artifacts
+desktop.ini
+cred.txt
+_
+APK/
+APK_PACKAGE/
+*.apk
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties

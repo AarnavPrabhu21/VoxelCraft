@@ -1088,6 +1088,7 @@ export class Chunk {
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
 
     return geometry;
   }

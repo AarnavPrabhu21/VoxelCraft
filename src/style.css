@@ -1220,7 +1220,7 @@ canvas {
   box-shadow: 0 0 25px rgba(239, 68, 68, 0.2);
 }
 
-/* Mobile Phone Slide-up UI Panel */
+/* Mobile Phone Overlay - Default Portrait Slide-up UI Panel */
 #mobile-phone-overlay {
   position: fixed;
   bottom: -600px;
@@ -1232,8 +1232,8 @@ canvas {
   border-radius: 36px;
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
   z-index: 8500;
-  transition: bottom 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-  display: flex;
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  display: none; /* Hide element completely when not active to prevent blocking */
   flex-direction: column;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #fff;
@@ -1241,15 +1241,41 @@ canvas {
   pointer-events: auto;
 }
 #mobile-phone-overlay.active {
+  display: flex;
   bottom: 90px;
+}
+
+/* Mobile Phone - Fullscreen Landscape Layout (Only when Drone app is active) */
+#mobile-phone-overlay.landscape {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  transform: scale(1.0);
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0px;
+  border: none;
+  box-shadow: none;
+  opacity: 0;
+  visibility: hidden;
+  display: none; /* Hidden by default when inactive */
+  transition: opacity 0.3s ease, visibility 0.3s;
+}
+#mobile-phone-overlay.landscape.active {
+  display: flex; /* Displays flex when active */
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1.0);
 }
 .phone-screen {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 12px;
   background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
   position: relative;
+  overflow-y: auto;
 }
 .phone-header {
   display: flex;
@@ -1257,15 +1283,20 @@ canvas {
   align-items: center;
   font-size: 10px;
   color: #94a3b8;
-  margin-bottom: 20px;
+  margin-bottom: 10px;
   border-bottom: 1px solid rgba(255,255,255,0.08);
-  padding-bottom: 6px;
+  padding-bottom: 4px;
 }
 .phone-app-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, 1fr); /* 3 columns for portrait by default */
   gap: 12px;
   margin-top: 10px;
+}
+#mobile-phone-overlay.landscape .phone-app-grid {
+  grid-template-columns: repeat(4, 1fr); /* 4 columns for landscape layout */
+  gap: 10px;
+  margin-top: 5px;
 }
 .phone-app {
   background: rgba(255,255,255,0.05);
@@ -1557,6 +1588,7 @@ body::after {
    Quest HUD Panel
 ----------------------------------------- */
 #quest-hud {
+  display: none !important;
   position: absolute;
   top: 20px;
   left: 20px;
@@ -1571,7 +1603,6 @@ body::after {
   pointer-events: none;
   font-family: var(--font-primary);
   color: var(--color-text);
-  display: flex;
   flex-direction: column;
   gap: 10px;
 }
@@ -1801,4 +1832,106 @@ body::after {
     height: 22px !important;
     border-radius: 3px !important;
   }
+}
+
+/* Laptop Block Icon */
+.block-type-77 {
+  background: linear-gradient(135deg, #334155 0%, #0f172a 100%);
+  border: 1px solid #0284c7;
+  position: relative;
+}
+.block-type-77::after {
+  content: '💻';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 16px;
+}
+
+/* -------------------------------------------------------------
+   MOBILE LANDSCAPE VIEW & TOUCH UI OPTIMIZATIONS
+------------------------------------------------------------- */
+@media screen and (max-width: 950px) and (orientation: landscape), screen and (max-height: 500px) {
+  /* Hotbar Inventory scaling in Mobile Landscape */
+  .hotbar-container {
+    bottom: 6px !important;
+    max-width: 95vw !important;
+    gap: 3px !important;
+    padding: 3px 6px !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hotbar-slot {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    border-radius: 4px !important;
+  }
+
+  .hotbar-slot .block-icon {
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  .slot-number {
+    font-size: 8px !important;
+  }
+
+  .item-count {
+    font-size: 9px !important;
+  }
+
+  /* Currency HUD scale */
+  #currency-hud {
+    top: 8px !important;
+    right: 8px !important;
+    transform: scale(0.85);
+    transform-origin: top right;
+  }
+
+  /* Teleport HUD */
+  #teleport-hud {
+    top: 50px !important;
+    right: 8px !important;
+    transform: scale(0.8);
+    transform-origin: top right;
+  }
+
+  /* Radar Compass */
+  #radar-compass {
+    top: 8px !important;
+    left: 8px !important;
+    transform: scale(0.75);
+    transform-origin: top left;
+  }
+
+  /* Fullscreen Windows 11 Laptop OS scale in Landscape */
+  #win-os-desktop {
+    padding: 8px !important;
+  }
+
+  .win-window {
+    max-width: 96vw !important;
+    max-height: 85vh !important;
+    top: 5% !important;
+    left: 2% !important;
+    transform: scale(0.9);
+  }
+
+  /* Mobile Inventory Full Grid */
+  #inventory-modal {
+    padding: 10px !important;
+  }
+
+  .inventory-grid {
+    gap: 4px !important;
+    max-height: 60vh !important;
+    overflow-y: auto !important;
+  }
+}
+
+#wanted-level-container {
+  display: none !important;
 }

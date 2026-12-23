@@ -25,7 +25,7 @@ export class Player {
 
   // Physics properties
   public position = new THREE.Vector3(0, 40, 0);
-  private velocity = new THREE.Vector3();
+  public velocity = new THREE.Vector3();
   private isGrounded = false;
   public isUnderwater = false;
   
@@ -47,7 +47,7 @@ export class Player {
   public flyMode = false;
   private walkSpeed = 5.5;
   private flySpeed = 15.0;
-  private jumpForce = 9.5;
+  public jumpForce = 9.5;
   public gravity = 26.0;
 
   // Collision dimensions
@@ -62,6 +62,7 @@ export class Player {
   public isLocked = false;
   public isDriving = false;
   public activeVehicle: any = null;
+  private wasInWater = false;
 
   // Camera View Mode (0 = First Person, 1 = Third Person Back, 2 = Third Person Front)
   public cameraMode = 0;
@@ -92,7 +93,12 @@ export class Player {
     hairColor: 0x78350f,
     hasCap: false,
     capType: "baseball" as 'baseball' | 'fedora' | 'crown' | 'wizard',
-    capColor: 0xef4444
+    capColor: 0xef4444,
+    glassesType: "none" as 'none' | 'sunglasses' | 'geek' | 'goggles' | 'cyber',
+    backAccessory: "none" as 'none' | 'backpack' | 'jetpack' | 'wings' | 'cape',
+    beardType: "none" as 'none' | 'full' | 'mustache' | 'goatee',
+    shoesColor: 0x1e293b,
+    auraType: "none" as 'none' | 'fire' | 'gold' | 'neon' | 'shadow'
   };
 
   // Step sound timer
@@ -124,12 +130,16 @@ export class Player {
     const headGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
     this.head = new THREE.Mesh(headGeo, skinMat);
     this.head.position.y = 1.5;
+    this.head.castShadow = true;
+    this.head.receiveShadow = true;
     this.mesh.add(this.head);
 
     // Torso: Y=1.0 relative to feet, 0.6 tall, 0.38 wide
     const torsoGeo = new THREE.BoxGeometry(0.38, 0.6, 0.2);
     this.torso = new THREE.Mesh(torsoGeo, shirtMat);
     this.torso.position.y = 1.0;
+    this.torso.castShadow = true;
+    this.torso.receiveShadow = true;
     this.mesh.add(this.torso);
 
     // Left Arm Group (Pivot at Y=1.25)
@@ -138,6 +148,8 @@ export class Player {
     const armGeo = new THREE.BoxGeometry(0.11, 0.5, 0.11);
     this.leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
     this.leftArmMesh.position.y = -0.25; // Center of arm 0.25 units below shoulder pivot
+    this.leftArmMesh.castShadow = true;
+    this.leftArmMesh.receiveShadow = true;
     this.leftArm.add(this.leftArmMesh);
     this.mesh.add(this.leftArm);
 
@@ -146,6 +158,8 @@ export class Player {
     this.rightArm.position.set(0.25, 1.25, 0);
     this.rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
     this.rightArmMesh.position.y = -0.25;
+    this.rightArmMesh.castShadow = true;
+    this.rightArmMesh.receiveShadow = true;
     this.rightArm.add(this.rightArmMesh);
     this.mesh.add(this.rightArm);
 
@@ -155,6 +169,8 @@ export class Player {
     const legGeo = new THREE.BoxGeometry(0.13, 0.7, 0.13);
     this.leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
     this.leftLegMesh.position.y = -0.35; // Center of leg 0.35 units below hip pivot
+    this.leftLegMesh.castShadow = true;
+    this.leftLegMesh.receiveShadow = true;
     this.leftLeg.add(this.leftLegMesh);
     this.mesh.add(this.leftLeg);
 
@@ -163,6 +179,8 @@ export class Player {
     this.rightLeg.position.set(0.11, 0.7, 0);
     this.rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
     this.rightLegMesh.position.y = -0.35;
+    this.rightLegMesh.castShadow = true;
+    this.rightLegMesh.receiveShadow = true;
     this.rightLeg.add(this.rightLegMesh);
     this.mesh.add(this.rightLeg);
   }
@@ -229,12 +247,19 @@ export class Player {
       (this.rightLegMesh.material as THREE.MeshLambertMaterial).color.setHex(Number(this.customization.pantsColor));
     }
 
-    for (let i = this.head.children.length - 1; i >= 0; i--) {
-      const child = this.head.children[i];
-      if (child.name.startsWith("custom_")) {
-        this.head.remove(child);
+    const removeCustomChildren = (parent: THREE.Object3D) => {
+      if (!parent) return;
+      for (let i = parent.children.length - 1; i >= 0; i--) {
+        if (parent.children[i].name.startsWith("custom_")) {
+          parent.remove(parent.children[i]);
+        }
       }
-    }
+    };
+    removeCustomChildren(this.head);
+    removeCustomChildren(this.torso);
+    removeCustomChildren(this.leftLegMesh);
+    removeCustomChildren(this.rightLegMesh);
+    removeCustomChildren(this.mesh);
 
     const noseMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.skinColor) });
     noseMat.color.multiplyScalar(0.9);
@@ -417,6 +442,172 @@ export class Player {
       }
     }
 
+    // ── Glasses / Eyewear ──
+    const glassesType = this.customization.glassesType || 'none';
+    if (glassesType !== 'none') {
+      const glassMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+      if (glassesType === 'sunglasses') {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.03), glassMat);
+        frame.position.set(0, 0.04, -0.17);
+        frame.name = "custom_glasses_frame";
+        this.head.add(frame);
+      } else if (glassesType === 'geek') {
+        const geekMat = new THREE.MeshLambertMaterial({ color: 0x000000 });
+        const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), geekMat);
+        lFrame.position.set(-0.07, 0.04, -0.17);
+        lFrame.name = "custom_glasses_l";
+        this.head.add(lFrame);
+
+        const rFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), geekMat);
+        rFrame.position.set(0.07, 0.04, -0.17);
+        rFrame.name = "custom_glasses_r";
+        this.head.add(rFrame);
+
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.02), geekMat);
+        bridge.position.set(0, 0.05, -0.17);
+        bridge.name = "custom_glasses_bridge";
+        this.head.add(bridge);
+      } else if (glassesType === 'goggles') {
+        const goggMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+        const strapMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const gogg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.04), goggMat);
+        gogg.position.set(0, 0.04, -0.17);
+        gogg.name = "custom_glasses_gogg";
+        this.head.add(gogg);
+
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.34), strapMat);
+        strap.position.set(0, 0.04, 0);
+        strap.name = "custom_glasses_strap";
+        this.head.add(strap);
+      } else if (glassesType === 'cyber') {
+        const neonMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.04), neonMat);
+        visor.position.set(0, 0.04, -0.175);
+        visor.name = "custom_glasses_visor";
+        this.head.add(visor);
+      }
+    }
+
+    // ── Back Accessory ──
+    const backAcc = this.customization.backAccessory || 'none';
+    if (backAcc !== 'none') {
+      if (backAcc === 'backpack') {
+        const packMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.40, 0.12), packMat);
+        bag.position.set(0, 0.02, 0.16);
+        bag.name = "custom_back_bag";
+        this.torso.add(bag);
+
+        const pocketMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+        const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), pocketMat);
+        pocket.position.set(0, -0.06, 0.23);
+        pocket.name = "custom_back_pocket";
+        this.torso.add(pocket);
+      } else if (backAcc === 'jetpack') {
+        const metalMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+        const flameMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+
+        const tankL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.45, 0.10), metalMat);
+        tankL.position.set(-0.11, 0.02, 0.16);
+        tankL.name = "custom_back_tankL";
+        this.torso.add(tankL);
+
+        const tankR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.45, 0.10), metalMat);
+        tankR.position.set(0.11, 0.02, 0.16);
+        tankR.name = "custom_back_tankR";
+        this.torso.add(tankR);
+
+        const flameL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.06), flameMat);
+        flameL.position.set(-0.11, -0.26, 0.16);
+        flameL.name = "custom_back_flameL";
+        this.torso.add(flameL);
+
+        const flameR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.06), flameMat);
+        flameR.position.set(0.11, -0.26, 0.16);
+        flameR.name = "custom_back_flameR";
+        this.torso.add(flameR);
+      } else if (backAcc === 'wings') {
+        const wingMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.35, 0.02), wingMat);
+        wingL.position.set(-0.28, 0.10, 0.14);
+        wingL.rotation.y = 0.3;
+        wingL.name = "custom_back_wingL";
+        this.torso.add(wingL);
+
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.35, 0.02), wingMat);
+        wingR.position.set(0.28, 0.10, 0.14);
+        wingR.rotation.y = -0.3;
+        wingR.name = "custom_back_wingR";
+        this.torso.add(wingR);
+      } else if (backAcc === 'cape') {
+        const capeMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+        const cape = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.65, 0.02), capeMat);
+        cape.position.set(0, -0.05, 0.12);
+        cape.rotation.x = 0.08;
+        cape.name = "custom_back_cape";
+        this.torso.add(cape);
+      }
+    }
+
+    // ── Facial Hair / Beard ──
+    const beardType = this.customization.beardType || 'none';
+    if (beardType !== 'none') {
+      const beardMat = new THREE.MeshLambertMaterial({ color: Number(this.customization.hairColor) });
+      if (beardType === 'full') {
+        const beard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.04), beardMat);
+        beard.position.set(0, -0.11, -0.15);
+        beard.name = "custom_beard_full";
+        this.head.add(beard);
+      } else if (beardType === 'mustache') {
+        const stache = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), beardMat);
+        stache.position.set(0, -0.045, -0.165);
+        stache.name = "custom_beard_stache";
+        this.head.add(stache);
+      } else if (beardType === 'goatee') {
+        const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.04), beardMat);
+        goatee.position.set(0, -0.12, -0.155);
+        goatee.name = "custom_beard_goatee";
+        this.head.add(goatee);
+      }
+    }
+
+    // ── Shoes / Footwear Color ──
+    const shoeColor = this.customization.shoesColor || 0x1e293b;
+    const shoeMat = new THREE.MeshLambertMaterial({ color: Number(shoeColor) });
+    if (this.leftLegMesh) {
+      const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.22), shoeMat);
+      shoeL.position.set(0, -0.25, -0.01);
+      shoeL.name = "custom_shoe_l";
+      this.leftLegMesh.add(shoeL);
+    }
+    if (this.rightLegMesh) {
+      const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.22), shoeMat);
+      shoeR.position.set(0, -0.25, -0.01);
+      shoeR.name = "custom_shoe_r";
+      this.rightLegMesh.add(shoeR);
+    }
+
+    // ── Aura Glow ──
+    const auraType = this.customization.auraType || 'none';
+    if (auraType !== 'none') {
+      let hexColor = 0xff4500;
+      if (auraType === 'gold') hexColor = 0xfacc15;
+      else if (auraType === 'neon') hexColor = 0x06b6d4;
+      else if (auraType === 'shadow') hexColor = 0x7e22ce;
+
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: hexColor,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+      });
+      const auraRing = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.55, 16), auraMat);
+      auraRing.rotation.x = -Math.PI / 2;
+      auraRing.position.set(0, 0.02, 0);
+      auraRing.name = "custom_aura_box";
+      this.mesh.add(auraRing);
+    }
+
     this.updateNameTag(this.customization.name);
   }
 
@@ -553,7 +744,7 @@ export class Player {
 
     // Mouse movement
     document.addEventListener('mousemove', (e) => {
-      if (!this.isLocked) return;
+      if (!this.isLocked || (window as any).isJetPilotMode) return;
 
       this.camera.rotation.y -= e.movementX * this.mouseSensitivity;
       this.camera.rotation.x -= e.movementY * this.mouseSensitivity;
@@ -615,7 +806,7 @@ export class Player {
   }
 
   public update(dt: number, activeBlock: BlockType, leftBlock: BlockType): void {
-    if (this.isDead) return;
+    if (this.isDead || (window as any).isJetPilotMode) return;
     this.leftHandBlock = leftBlock;
     dt = Math.min(dt, 0.1);
 
@@ -706,6 +897,11 @@ export class Player {
     const blockAtWaist = this.world.getBlock(px, Math.floor(this.position.y + 0.9), pz);
     const blockAtEyes = this.world.getBlock(px, Math.floor(this.position.y + 1.62), pz);
     const inWater = (blockAtFeet === BlockType.WATER || blockAtWaist === BlockType.WATER || blockAtEyes === BlockType.WATER);
+
+    if (inWater && !this.wasInWater) {
+      audio.playWaterSplashSound();
+    }
+    this.wasInWater = inWater;
 
     if (inWater && !this.flyMode) {
       // Viscosity / fluid drag (x/z slows down, y is damped)
@@ -994,7 +1190,7 @@ export class Player {
         -Math.cos(yaw) * Math.cos(pitch)
       ).normalize();
       
-      const targetDist = 5.5; // Orbit further away for wide drone perspective
+      const targetDist = 5.5; // Orbit distance for high-angle follow camera
       const backDir = dir.clone().negate().normalize();
       
       const raycastResult = this.world.raycast(headPos, backDir, targetDist);
@@ -1250,9 +1446,9 @@ export class Player {
       case BlockType.DIAMOND: color = 0x38bdf8; break;
       case BlockType.BRICK: color = 0xb91c1c; break;
       case BlockType.WATER: 
-        color = 0x3b82f6; 
+        color = 0x38bdf8; 
         transparent = true; 
-        opacity = 0.7; 
+        opacity = 99; 
         break;
       case BlockType.CANDLE: color = 0xfef08a; break;
       case BlockType.STICKY_BOMB: color = 0xa855f7; break;

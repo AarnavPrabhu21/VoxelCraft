@@ -6,6 +6,7 @@ import { ImprovedNoise } from '../utils/noise';
 export class World {
   private chunks = new Map<string, Chunk>();
   public seed: number;
+  public isEmptyMode: boolean;
   public noise: ImprovedNoise;
   private scene: THREE.Scene;
 
@@ -17,6 +18,11 @@ export class World {
   // Meshing queues to prevent frame drops
   private chunkGenerationQueue: Chunk[] = [];
   private chunkMeshingQueue: Chunk[] = [];
+
+  // Track player chunk location to optimize range updates
+  private lastPlayerCX: number | null = null;
+  private lastPlayerCZ: number | null = null;
+  private lastRenderDistance: number | null = null;
 
   // Water Fluid Flow simulation variables
   private activeWater: { x: number; y: number; z: number; level: number }[] = [];
@@ -30,15 +36,23 @@ export class World {
   public onBlockChanged?: (x: number, y: number, z: number, type: BlockType) => void;
   public modifiedBlocks = new Map<string, BlockType>();
 
-  constructor(scene: THREE.Scene, seed: number = Math.random() * 10000) {
+  public setChunksVisible(visible: boolean): void {
+    this.chunks.forEach(chunk => {
+      if (chunk.opaqueMesh) chunk.opaqueMesh.visible = visible;
+      if (chunk.transparentMesh) chunk.transparentMesh.visible = visible;
+    });
+  }
+
+  constructor(scene: THREE.Scene, seed: number = Math.random() * 10000, isEmptyMode: boolean = false) {
     this.scene = scene;
     this.seed = seed;
+    this.isEmptyMode = isEmptyMode;
     this.noise = new ImprovedNoise(seed);
 
     // Initialize procedural texture atlas
     this.textureAtlas = createTextureAtlas();
 
-    // Create materials (use MeshLambertMaterial so blocks respond dynamically to light cycles!)
+    // Create materials (use MeshLambertMaterial so blocks respond dynamically to light cycles and shadows!)
     this.opaqueMaterial = new THREE.MeshLambertMaterial({
       map: this.textureAtlas,
       vertexColors: true,
@@ -86,9 +100,11 @@ export class World {
     }
 
     // 2. Build pre-made structures (house, car, pond, village, city features)
-    this.buildSpawnStructures();
-    this.buildHospital();
-    this.buildPoliceStation();
+    if (!this.isEmptyMode) {
+      this.buildSpawnStructures();
+      this.buildHospital();
+      this.buildPoliceStation();
+    }
 
     // 3. Compile WebGL meshes for all zones
     for (const [x0, x1, z0, z1] of ranges) {
@@ -708,6 +724,27 @@ export class World {
     return chunk.getBlockLocal(lx, y, lz);
   }
 
+  public getTopBlock(x: number, z: number): BlockType {
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const chunk = this.chunks.get(this.getChunkKey(cx, cz));
+    const lx = ((x % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+    const lz = ((z % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
+
+    // Fast top-down scan starting from Y=65 down to 1
+    for (let y = 65; y >= 1; y--) {
+      const key = `${x},${y},${z}`;
+      if (this.modifiedBlocks.has(key)) {
+        const bt = this.modifiedBlocks.get(key) as BlockType;
+        if (bt !== BlockType.AIR) return bt;
+      } else if (chunk && chunk.isGenerated) {
+        const bt = chunk.getBlockLocal(lx, y, lz);
+        if (bt !== BlockType.AIR) return bt;
+      }
+    }
+    return BlockType.AIR;
+  }
+
   public isSolid(x: number, y: number, z: number): boolean {
     const block = this.getBlock(x, y, z);
     return BLOCKS[block]?.solid ?? false;
@@ -814,33 +851,40 @@ export class World {
     const playerCX = Math.floor(playerPosition.x / CHUNK_SIZE);
     const playerCZ = Math.floor(playerPosition.z / CHUNK_SIZE);
 
-    const activeKeys = new Set<string>();
+    // Only recalculate active chunks when player moves to a new chunk or render distance changes
+    if (playerCX !== this.lastPlayerCX || playerCZ !== this.lastPlayerCZ || renderDistance !== this.lastRenderDistance) {
+      this.lastPlayerCX = playerCX;
+      this.lastPlayerCZ = playerCZ;
+      this.lastRenderDistance = renderDistance;
 
-    // 1. Identify and create chunks in range
-    for (let dx = -renderDistance; dx <= renderDistance; dx++) {
-      for (let dz = -renderDistance; dz <= renderDistance; dz++) {
-        const cx = playerCX + dx;
-        const cz = playerCZ + dz;
-        const key = this.getChunkKey(cx, cz);
-        activeKeys.add(key);
+      const activeKeys = new Set<string>();
 
-        if (!this.chunks.has(key)) {
-          const chunk = new Chunk(cx, cz, this);
-          this.chunks.set(key, chunk);
-          this.chunkGenerationQueue.push(chunk);
+      // 1. Identify and create chunks in range
+      for (let dx = -renderDistance; dx <= renderDistance; dx++) {
+        for (let dz = -renderDistance; dz <= renderDistance; dz++) {
+          const cx = playerCX + dx;
+          const cz = playerCZ + dz;
+          const key = this.getChunkKey(cx, cz);
+          activeKeys.add(key);
+
+          if (!this.chunks.has(key)) {
+            const chunk = new Chunk(cx, cz, this);
+            this.chunks.set(key, chunk);
+            this.chunkGenerationQueue.push(chunk);
+          }
+        }
+      }
+
+      // 2. Unload chunks out of range
+      for (const [key, chunk] of this.chunks.entries()) {
+        if (!activeKeys.has(key)) {
+          this.unloadChunk(chunk);
+          this.chunks.delete(key);
         }
       }
     }
 
-    // 2. Unload chunks out of range
-    for (const [key, chunk] of this.chunks.entries()) {
-      if (!activeKeys.has(key)) {
-        this.unloadChunk(chunk);
-        this.chunks.delete(key);
-      }
-    }
-
-    // 3. Process queues incrementally (e.g. 1 chunk generation + 1 chunk meshing per frame to maintain 60FPS)
+    // 3. Process queues incrementally to maintain 60FPS
     this.processQueues();
   }
 
@@ -876,27 +920,25 @@ export class World {
   }
 
   private processQueues(): void {
-    // 1. Staggered terrain generation
-    if (this.chunkGenerationQueue.length > 0) {
+    // Process up to 3 terrain generations per frame
+    let genCount = 0;
+    while (this.chunkGenerationQueue.length > 0 && genCount < 3) {
       const chunk = this.chunkGenerationQueue.shift()!;
       chunk.generate(this.noise);
-
-      // Once generated, decorate it.
-      // Ideally, decorate when neighbors are generated, but doing it immediately is simpler
-      // and we handle boundaries gracefully by writing into local chunk space only.
       chunk.decorate();
-      
       this.queueRemesh(chunk);
+      genCount++;
     }
 
-    // 2. Staggered chunk meshing
-    if (this.chunkMeshingQueue.length > 0) {
-      // Find the first chunk that is dirty and build its meshes
+    // Process up to 3 chunk meshings per frame
+    let meshCount = 0;
+    while (this.chunkMeshingQueue.length > 0 && meshCount < 3) {
       const chunk = this.chunkMeshingQueue.shift()!;
       if (chunk.isDirty && chunk.isGenerated) {
         this.rebuildChunkMeshes(chunk);
         chunk.isDirty = false;
       }
+      meshCount++;
     }
   }
 
@@ -910,12 +952,18 @@ export class World {
       } else {
         chunk.opaqueMesh = new THREE.Mesh(opaqueGeo, this.opaqueMaterial);
         chunk.opaqueMesh.name = `chunk-opaque-${chunk.x}-${chunk.z}`;
+        chunk.opaqueMesh.matrixAutoUpdate = false;
+        chunk.opaqueMesh.updateMatrix();
+        chunk.opaqueMesh.receiveShadow = true;
         this.scene.add(chunk.opaqueMesh);
       }
-    } else if (chunk.opaqueMesh) {
-      this.scene.remove(chunk.opaqueMesh);
-      chunk.opaqueMesh.geometry.dispose();
-      chunk.opaqueMesh = null;
+    } else {
+      if (chunk.opaqueMesh) {
+        this.scene.remove(chunk.opaqueMesh);
+        chunk.opaqueMesh.geometry.dispose();
+        chunk.opaqueMesh = null;
+      }
+      opaqueGeo.dispose();
     }
 
     // Rebuild Transparent Geometry
@@ -927,12 +975,18 @@ export class World {
       } else {
         chunk.transparentMesh = new THREE.Mesh(transparentGeo, this.transparentMaterial);
         chunk.transparentMesh.name = `chunk-transparent-${chunk.x}-${chunk.z}`;
+        chunk.transparentMesh.matrixAutoUpdate = false;
+        chunk.transparentMesh.updateMatrix();
+        chunk.transparentMesh.receiveShadow = true;
         this.scene.add(chunk.transparentMesh);
       }
-    } else if (chunk.transparentMesh) {
-      this.scene.remove(chunk.transparentMesh);
-      chunk.transparentMesh.geometry.dispose();
-      chunk.transparentMesh = null;
+    } else {
+      if (chunk.transparentMesh) {
+        this.scene.remove(chunk.transparentMesh);
+        chunk.transparentMesh.geometry.dispose();
+        chunk.transparentMesh = null;
+      }
+      transparentGeo.dispose();
     }
   }
 

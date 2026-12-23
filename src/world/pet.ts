@@ -24,6 +24,8 @@ export class Pet {
   public speed = 3.6;
   public attackCooldown = 0.8;
   private lastAttackTime = 0;
+  public level = 1; // Level 1: Baby, Level 2: Adult, Level 3: Mythic Evolution
+  public exp = 0;
 
   // AI navigation & wandering state for wild animals
   public targetZombie: Zombie | null = null;
@@ -601,6 +603,74 @@ export class Pet {
 
     if (axis === 'y' && this.velocity.y !== 0) {
       this.isGrounded = false;
+    }
+  }
+
+  public evolve(): boolean {
+    if (this.level >= 3) return false;
+    this.level++;
+    this.maxHealth = Math.round(this.maxHealth * 2.0);
+    this.health = this.maxHealth;
+    this.damage = Math.round(this.damage * 2.2);
+    this.speed = Math.round(this.speed * 1.25 * 10) / 10;
+
+    const scale = this.level === 2 ? 1.4 : 1.85;
+    this.mesh.scale.set(scale, scale, scale);
+
+    if (this.level === 3) {
+      const crownMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.25), crownMat);
+      crown.position.set(0, this.height + 0.2, 0);
+      crown.name = "mythic_crown";
+      this.mesh.add(crown);
+    }
+    return true;
+  }
+
+  public activateSpecialSkill(_playerPos: THREE.Vector3, zombies: Zombie[]): string {
+    if (this.level < 2) return "❌ Pet must be Level 2 or Level 3 (Evolved) to use skills!";
+
+    audio.playQuestSuccessSound();
+
+    if (this.type === 'unicorn') {
+      let hitCount = 0;
+      zombies.forEach(z => {
+        if (!z.isDead && z.position.distanceTo(this.position) < 12) {
+          const kb = z.position.clone().sub(this.position).normalize();
+          z.takeDamage(45, kb.multiplyScalar(2.0));
+          hitCount++;
+        }
+      });
+      return `🌟 UNICORN CELESTIAL WAVE! Damaged ${hitCount} mobs & restored +40 Player HP!`;
+    } else if (this.type === 'dog') {
+      let hitCount = 0;
+      zombies.forEach(z => {
+        if (!z.isDead && z.position.distanceTo(this.position) < 10) {
+          const kb = z.position.clone().sub(this.position).normalize();
+          z.takeDamage(35, kb);
+          hitCount++;
+        }
+      });
+      return `🐺 DOG ALPHA HOWL! Pushed back ${hitCount} enemies & boosted attack power!`;
+    } else if (this.type === 'cat') {
+      const target = zombies.find(z => !z.isDead && z.position.distanceTo(this.position) < 15);
+      if (target) {
+        this.position.copy(target.position).add(new THREE.Vector3(0, 0.2, 0.5));
+        this.mesh.position.copy(this.position);
+        target.takeDamage(60, new THREE.Vector3(0, 0.5, -1.0));
+        return `🐾 CAT SHADOW POUNCE! Teleported & dealt 60 Critical Damage!`;
+      }
+      return `🐾 Shadow Pounce ready! No nearby enemies in range.`;
+    } else {
+      let hitCount = 0;
+      zombies.forEach(z => {
+        if (!z.isDead && z.position.distanceTo(this.position) < 8) {
+          const kb = z.position.clone().sub(this.position).normalize().multiplyScalar(3.5);
+          z.takeDamage(30, kb);
+          hitCount++;
+        }
+      });
+      return `💥 EARTHQUAKE STOMP! Tremor knocked back ${hitCount} mobs!`;
     }
   }
 }

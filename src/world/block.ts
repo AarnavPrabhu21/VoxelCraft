@@ -78,7 +78,20 @@ export const BlockType = {
   SPAWN_AIRPLANE: 73,
   OXYGEN_MASK: 74,
   SPAWN_SUBMARINE: 75,
-  SEAWEED: 76
+  SEAWEED: 76,
+  LAPTOP: 77,
+  SPAWN_SPACEX_ROCKET: 78,
+  SPAWN_ALIEN_UFO: 79,
+  DUNGEON_PORTAL: 80,
+  BLUEPRINT_SCANNER: 81,
+  MYTHIC_SCYTHE: 82,
+  BLOOD_MOON_RELIC: 83,
+  LASER_RIFLE: 84,
+  FLAMETHROWER: 85,
+  PLASMA_MORTAR: 86,
+  PORTAL_GUN: 87,
+  SUPPLY_CRATE: 88,
+  MEAT: 89
 } as const;
 
 export type BlockType = typeof BlockType[keyof typeof BlockType];
@@ -291,10 +304,24 @@ export const BLOCKS: Record<BlockType, BlockConfig> = {
   },
   [BlockType.MASTER_WEAPON]: {
     id: BlockType.MASTER_WEAPON,
-    name: 'Master Weapon',
+    name: '⚡ Alien Plasma Raygun',
     solid: false,
     transparent: true,
     textures: { top: 10, bottom: 10, left: 10, right: 10, front: 10, back: 10 }
+  },
+  [BlockType.SPAWN_SPACEX_ROCKET]: {
+    id: BlockType.SPAWN_SPACEX_ROCKET,
+    name: '🚀 SpaceX Saturn V Rocket',
+    solid: false,
+    transparent: true,
+    textures: { top: 12, bottom: 12, left: 12, right: 12, front: 12, back: 12 }
+  },
+  [BlockType.SPAWN_ALIEN_UFO]: {
+    id: BlockType.SPAWN_ALIEN_UFO,
+    name: '🛸 Alien Flying Saucer UFO',
+    solid: false,
+    transparent: true,
+    textures: { top: 13, bottom: 13, left: 13, right: 13, front: 13, back: 13 }
   },
   [BlockType.AXE]: {
     id: BlockType.AXE,
@@ -638,6 +665,83 @@ export const BLOCKS: Record<BlockType, BlockConfig> = {
     solid: false,
     transparent: true,
     textures: { top: 45, bottom: 45, left: 45, right: 45, front: 45, back: 45 }
+  },
+  [BlockType.LAPTOP]: {
+    id: BlockType.LAPTOP,
+    name: 'VoxelBook Laptop 💻',
+    solid: false,
+    transparent: true,
+    textures: { top: 46, bottom: 46, left: 46, right: 46, front: 46, back: 46 }
+  },
+  [BlockType.DUNGEON_PORTAL]: {
+    id: BlockType.DUNGEON_PORTAL,
+    name: 'Boss Dungeon Portal 🌀',
+    solid: false,
+    transparent: true,
+    textures: { top: 47, bottom: 47, left: 47, right: 47, front: 47, back: 47 }
+  },
+  [BlockType.BLUEPRINT_SCANNER]: {
+    id: BlockType.BLUEPRINT_SCANNER,
+    name: 'Blueprint Builder 📐',
+    solid: false,
+    transparent: true,
+    textures: { top: 48, bottom: 48, left: 48, right: 48, front: 48, back: 48 }
+  },
+  [BlockType.MYTHIC_SCYTHE]: {
+    id: BlockType.MYTHIC_SCYTHE,
+    name: 'Mythic Laser Scythe ⚡',
+    solid: false,
+    transparent: true,
+    textures: { top: 49, bottom: 49, left: 49, right: 49, front: 49, back: 49 }
+  },
+  [BlockType.BLOOD_MOON_RELIC]: {
+    id: BlockType.BLOOD_MOON_RELIC,
+    name: 'Blood Moon Relic 🩸',
+    solid: false,
+    transparent: true,
+    textures: { top: 50, bottom: 50, left: 50, right: 50, front: 50, back: 50 }
+  },
+  [BlockType.LASER_RIFLE]: {
+    id: BlockType.LASER_RIFLE,
+    name: 'Laser Rifle ⚡',
+    solid: false,
+    transparent: true,
+    textures: { top: 51, bottom: 51, left: 51, right: 51, front: 51, back: 51 }
+  },
+  [BlockType.FLAMETHROWER]: {
+    id: BlockType.FLAMETHROWER,
+    name: 'Flame Thrower 🔥',
+    solid: false,
+    transparent: true,
+    textures: { top: 52, bottom: 52, left: 52, right: 52, front: 52, back: 52 }
+  },
+  [BlockType.PLASMA_MORTAR]: {
+    id: BlockType.PLASMA_MORTAR,
+    name: 'Plasma Mortar 💥',
+    solid: false,
+    transparent: true,
+    textures: { top: 53, bottom: 53, left: 53, right: 53, front: 53, back: 53 }
+  },
+  [BlockType.PORTAL_GUN]: {
+    id: BlockType.PORTAL_GUN,
+    name: 'Portal Gun 🌀',
+    solid: false,
+    transparent: true,
+    textures: { top: 54, bottom: 54, left: 54, right: 54, front: 54, back: 54 }
+  },
+  [BlockType.SUPPLY_CRATE]: {
+    id: BlockType.SUPPLY_CRATE,
+    name: 'Supply Air Drop Crate 🪂',
+    solid: true,
+    transparent: false,
+    textures: { top: 11, bottom: 11, left: 11, right: 11, front: 11, back: 11 }
+  },
+  [BlockType.MEAT]: {
+    id: BlockType.MEAT,
+    name: 'Raw Meat 🥩',
+    solid: false,
+    transparent: true,
+    textures: { top: 62, bottom: 62, left: 62, right: 62, front: 62, back: 62 } // Assuming texture 62 is used or we can use any non-solid transparent item logic
   }
 };
 

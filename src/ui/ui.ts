@@ -19,24 +19,29 @@ export class UI {
 
   // Hotbar state
   public hotbarSlots: BlockType[] = [
+    BlockType.MASTER_WEAPON, // ⚡ Alien Plasma Raygun!
     BlockType.GRASS,
     BlockType.DIRT,
     BlockType.STONE,
     BlockType.WOOD,
-    BlockType.SWORD,
+    BlockType.AK47,
     BlockType.AXE,
     BlockType.DIAMOND,
-    BlockType.BRICK,
-    BlockType.WATER
+    BlockType.BRICK
   ];
   public activeSlotIndex = 0;
   public hotbarCounts: number[] = Array(9).fill(64);
+  public coins: number = 250;
+  public diamonds: number = 15;
   private targetHandEquip: 'right' | 'left' = 'right';
 
   // UI elements
   private overlay: HTMLElement;
   private menuTitle: HTMLElement;
   private playBtn: HTMLButtonElement;
+  private playFreeBtn: HTMLButtonElement;
+  private playStoryBtn: HTMLButtonElement;
+  private modeSelectionContainer: HTMLElement;
   private settingsBtn: HTMLButtonElement;
   private settingsModal: HTMLElement;
   private controlsModal: HTMLElement;
@@ -83,6 +88,9 @@ export class UI {
     this.overlay = document.getElementById('menu-overlay')!;
     this.menuTitle = document.getElementById('menu-title')!;
     this.playBtn = document.getElementById('play-btn') as HTMLButtonElement;
+    this.playFreeBtn = document.getElementById('play-free-btn') as HTMLButtonElement;
+    this.playStoryBtn = document.getElementById('play-story-btn') as HTMLButtonElement;
+    this.modeSelectionContainer = document.getElementById('mode-selection-container')!;
     this.settingsBtn = document.getElementById('settings-btn') as HTMLButtonElement;
     this.controlsBtn = document.getElementById('controls-btn') as HTMLButtonElement;
     this.settingsModal = document.getElementById('settings-modal')!;
@@ -188,11 +196,8 @@ export class UI {
       }
     });
 
-    // 1. Play Button
-    this.playBtn.addEventListener('click', () => {
-      audio.playClickSound();
-      
-      // Automatically request fullscreen on mobile devices for a native gaming experience
+    // Helper function for full screen
+    const requestFullscreenIfMobile = () => {
       const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
       if (isTouch) {
         const docEl = document.documentElement as any;
@@ -206,11 +211,79 @@ export class UI {
           });
         }
       }
+    };
 
-      if (this.onPlayCallback) {
-        this.onPlayCallback();
+    // 1. Play Button (Resume)
+    this.playBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      requestFullscreenIfMobile();
+      if (this.onPlayCallback) this.onPlayCallback();
+    });
+
+    // Free Mode Start Button
+    this.playFreeBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      const isInPauseMenu = this.playBtn.style.display !== 'none';
+      if (isInPauseMenu) {
+        if (confirm("Restart game in Free Mode? This will reset your current session!")) {
+          (window as any).setGameState('FREE_MODE', true);
+        }
+      } else {
+        requestFullscreenIfMobile();
+        (window as any).setGameState('FREE_MODE');
       }
     });
+
+    // Story Mode Start Button
+    this.playStoryBtn.addEventListener('click', () => {
+      audio.playClickSound();
+      const isInPauseMenu = this.playBtn.style.display !== 'none';
+      if (isInPauseMenu) {
+        if (confirm("Restart game in Story Mode? This will reset your current session!")) {
+          (window as any).setGameState('STORY_AGE_SELECT');
+        }
+      } else {
+        requestFullscreenIfMobile();
+        (window as any).setGameState('STORY_AGE_SELECT');
+      }
+    });
+
+    // Story Age Select Buttons
+    document.getElementById('btn-story-8-18')?.addEventListener('click', () => {
+      audio.playClickSound();
+      requestFullscreenIfMobile();
+      (window as any).setGameState('STORY_8_18', true);
+    });
+
+    document.getElementById('btn-story-18-55')?.addEventListener('click', () => {
+      audio.playClickSound();
+      if (typeof (window as any).loginUI !== 'undefined') {
+        (window as any).loginUI.showToast("🔒 Phase 2: Ages 18–55 is Coming Soon!", "info", 2500);
+      }
+    });
+
+    document.getElementById('btn-story-55-100')?.addEventListener('click', () => {
+      audio.playClickSound();
+      if (typeof (window as any).loginUI !== 'undefined') {
+        (window as any).loginUI.showToast("🔒 Phase 3: Ages 55–100+ is Coming Soon!", "info", 2500);
+      }
+    });
+    
+    document.getElementById('btn-story-back')?.addEventListener('click', () => {
+      audio.playClickSound();
+      (window as any).setGameState('MENU');
+    });
+
+    // Auto-start logic if we just restarted from the pause menu
+    const autoMode = localStorage.getItem('autoStartGameMode');
+    if (autoMode) {
+      localStorage.removeItem('autoStartGameMode');
+      setTimeout(() => {
+        if (typeof (window as any).setGameState === 'function') {
+          (window as any).setGameState(autoMode);
+        }
+      }, 300);
+    }
 
     // 2. Settings Modal open/close
     this.settingsBtn.addEventListener('click', () => {
@@ -232,14 +305,30 @@ export class UI {
       this.controlsModal.classList.remove('active');
     });
 
-    // 4. Bind Input Values
     this.seedInput.value = this.settings.seed.toString();
-    this.seedInput.addEventListener('change', () => {
-      let seedVal = parseInt(this.seedInput.value);
-      if (isNaN(seedVal)) seedVal = Math.floor(Math.random() * 10000);
+    
+    const triggerSeedUpdate = () => {
+      const rawVal = this.seedInput.value.trim();
+      let seedVal = parseInt(rawVal);
+      
+      if (isNaN(seedVal)) {
+        let hash = 5381;
+        for (let i = 0; i < rawVal.length; i++) {
+          hash = ((hash << 5) + hash) + rawVal.charCodeAt(i);
+          hash = hash & hash;
+        }
+        seedVal = Math.abs(hash);
+      }
+      
       this.settings.seed = seedVal;
-      this.seedInput.value = seedVal.toString();
       if (this.onSettingsChangeCallback) this.onSettingsChangeCallback();
+    };
+
+    this.seedInput.addEventListener('change', triggerSeedUpdate);
+    document.getElementById('rebuild-world-btn')!.addEventListener('click', () => {
+      audio.playClickSound();
+      (window as any)._forceWorldRebuild = true;
+      triggerSeedUpdate();
     });
 
     this.renderDistanceInput.value = this.settings.renderDistance.toString();
@@ -549,7 +638,8 @@ export class UI {
         blockId === BlockType.CROP_SPROUT ||
         blockId === BlockType.CROP_GROWING ||
         blockId === BlockType.WATERING_CAN ||
-        blockId === BlockType.SEAWEED
+        blockId === BlockType.SEAWEED ||
+        blockId === BlockType.MEAT
       );
 
       const isVehicle = (
@@ -559,7 +649,9 @@ export class UI {
         blockId === BlockType.SPAWN_TANK ||
         blockId === BlockType.SPAWN_BOAT ||
         blockId === BlockType.SPAWN_AIRPLANE ||
-        blockId === BlockType.SPAWN_SUBMARINE
+        blockId === BlockType.SPAWN_SUBMARINE ||
+        blockId === BlockType.SPAWN_SPACEX_ROCKET ||
+        blockId === BlockType.SPAWN_ALIEN_UFO
       );
 
       if (this.activeTab === 'pets') {
@@ -681,6 +773,7 @@ export class UI {
   // Updates overlay status when pointer lock is lost/gained
   public setLockStatus(locked: boolean, isPlayerDead: boolean = false): void {
     const isInventoryOpen = !this.inventoryOverlay.classList.contains('hidden');
+    const isCutscene = (window as any).storyManager?.isCutsceneActive === true;
 
     if (locked) {
       this.overlay.classList.add('hidden');
@@ -688,14 +781,24 @@ export class UI {
       this.inventoryOverlay.classList.add('hidden'); // Close inventory if mouse locked
     } else {
       this.hud.classList.add('hidden');
-      if (isPlayerDead) {
-        this.overlay.classList.add('hidden'); // Hide pause screen, show death screen instead
+      if (isPlayerDead || isCutscene) {
+        this.overlay.classList.add('hidden'); // Hide pause screen during cutscenes or death!
       } else if (isInventoryOpen) {
         this.overlay.classList.add('hidden'); // Hide pause screen, show inventory
       } else {
         this.overlay.classList.remove('hidden');
         this.menuTitle.innerText = "Game Paused";
         this.playBtn.innerText = "Resume Game";
+        this.playBtn.style.display = 'block';
+        if (this.modeSelectionContainer) {
+          // Keep it visible on pause but change text to indicate restart
+          this.modeSelectionContainer.style.display = 'flex';
+          this.playFreeBtn.innerText = "Restart Free Mode";
+          this.playStoryBtn.innerText = "Restart Story Mode";
+          
+          // Optionally add some top margin so it looks separated from "Resume"
+          this.modeSelectionContainer.style.marginTop = '10px';
+        }
       }
     }
   }
@@ -763,6 +866,7 @@ export class UI {
   private createQuestHUD(): void {
     const questContainer = document.createElement('div');
     questContainer.id = 'quest-hud';
+    questContainer.style.display = 'none';
     questContainer.innerHTML = `
       <div class="quest-header">📋 ACTIVE TASKS</div>
       <div class="quest-item" id="quest-explore">
@@ -902,7 +1006,8 @@ export class UI {
       blockId === BlockType.WATERING_CAN ||
       blockId === BlockType.SNIPER ||
       blockId === BlockType.DETONATOR ||
-      blockId === BlockType.MOBILE_PHONE
+      blockId === BlockType.MOBILE_PHONE ||
+      blockId === BlockType.LAPTOP
     );
     if (isWeapon) return;
 
@@ -913,5 +1018,17 @@ export class UI {
     }
     this.renderHotbar();
     this.updateHUDBlockLabel();
+  }
+
+  // Update Currency HUD counters
+  public updateCurrency(coinsDelta: number = 0, diamondsDelta: number = 0): void {
+    this.coins += coinsDelta;
+    this.diamonds += diamondsDelta;
+
+    const coinsElem = document.getElementById('hud-coins-count');
+    const diamondsElem = document.getElementById('hud-diamonds-count');
+
+    if (coinsElem) coinsElem.innerText = this.coins.toString();
+    if (diamondsElem) diamondsElem.innerText = this.diamonds.toString();
   }
 }

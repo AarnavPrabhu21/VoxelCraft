@@ -210,6 +210,396 @@ class AudioManager {
     }
   }
 
+  // 6b. Water Splash Sound (falling/entering water splash & bubbles)
+  public playWaterSplashSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+
+      const time = this.ctx.currentTime;
+
+      // 1. Initial Impact Thump & Liquid Displacement
+      const osc = this.ctx.createOscillator();
+      const oscGain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, time);
+      osc.frequency.exponentialRampToValueAtTime(75, time + 0.25);
+
+      oscGain.gain.setValueAtTime(0.65, time);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, time + 0.25);
+
+      osc.connect(oscGain);
+      oscGain.connect(this.ctx.destination);
+      osc.start(time);
+      osc.stop(time + 0.25);
+
+      // 2. Water Spray & White Noise Burst
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer();
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400, time);
+      filter.frequency.exponentialRampToValueAtTime(350, time + 0.35);
+      filter.Q.value = 1.8;
+
+      const noiseGain = this.ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.5, time);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, time + 0.35);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.ctx.destination);
+      noise.start(time);
+      noise.stop(time + 0.35);
+
+      // 3. Secondary Water Droplet Bubbles
+      for (let i = 0; i < 2; i++) {
+        const delay = 0.08 + i * 0.07;
+        const bloop = this.ctx.createOscillator();
+        const bloopGain = this.ctx.createGain();
+
+        bloop.type = 'sine';
+        bloop.frequency.setValueAtTime(650 - i * 120, time + delay);
+        bloop.frequency.exponentialRampToValueAtTime(250, time + delay + 0.09);
+
+        bloopGain.gain.setValueAtTime(0.25, time + delay);
+        bloopGain.gain.exponentialRampToValueAtTime(0.005, time + delay + 0.09);
+
+        bloop.connect(bloopGain);
+        bloopGain.connect(this.ctx.destination);
+        bloop.start(time + delay);
+        bloop.stop(time + delay + 0.09);
+      }
+    } catch (e) {
+      console.warn("Audio error:", e);
+    }
+  }
+
+  // 6c. Ultra-Realistic Proximity-Based Bio-Acoustic Animal Vocalizations
+  public playAnimalSound(animalType: number, dist: number): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+
+      const maxDist = 22.0;
+      if (dist > maxDist) return; // Player is too far away to hear!
+
+      const vol = Math.max(0.02, (1.0 - dist / maxDist) * 0.55);
+      const time = this.ctx.currentTime;
+
+      if (animalType === 0) {
+        // 🐮 COW ("Realistic Deep Moo")
+        const osc = this.ctx.createOscillator();
+        const sub = this.ctx.createOscillator();
+        const filter1 = this.ctx.createBiquadFilter();
+        const filter2 = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        sub.type = 'sine';
+
+        // Pitch envelope: F0 vocal fold
+        osc.frequency.setValueAtTime(105, time);
+        osc.frequency.linearRampToValueAtTime(125, time + 0.35);
+        osc.frequency.exponentialRampToValueAtTime(75, time + 0.95);
+
+        sub.frequency.setValueAtTime(52, time);
+        sub.frequency.exponentialRampToValueAtTime(38, time + 0.95);
+
+        // Vocal tract formants F1 & F2
+        filter1.type = 'bandpass'; filter1.frequency.setValueAtTime(450, time); filter1.Q.value = 2.5;
+        filter2.type = 'lowpass'; filter2.frequency.setValueAtTime(850, time);
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol, time + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.95);
+
+        osc.connect(filter1); filter1.connect(filter2); filter2.connect(gain);
+        sub.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(time); sub.start(time);
+        osc.stop(time + 0.95); sub.stop(time + 0.95);
+      }
+      else if (animalType === 1) {
+        // 🐑 SHEEP ("Realistic Baaa Bleat with Tremolo LFO")
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, time);
+        osc.frequency.linearRampToValueAtTime(270, time + 0.25);
+        osc.frequency.exponentialRampToValueAtTime(210, time + 0.7);
+
+        // Vocal fold jitter / bleat tremor (8.5 Hz LFO)
+        lfo.frequency.value = 8.5;
+        lfoGain.gain.value = 18.0;
+        lfo.connect(osc.frequency);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(750, time);
+        filter.Q.value = 3.2;
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 0.85, time + 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.7);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        lfo.start(time); osc.start(time);
+        lfo.stop(time + 0.7); osc.stop(time + 0.7);
+      }
+      else if (animalType === 2) {
+        // 🐖 PIG ("Realistic Snort & Oink Grunt")
+        // 1. Guttural vocal grunt
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, time);
+        osc.frequency.exponentialRampToValueAtTime(380, time + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(180, time + 0.22);
+
+        filter.type = 'bandpass'; filter.frequency.value = 550; filter.Q.value = 2.0;
+
+        gain.gain.setValueAtTime(vol * 0.9, time);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.22);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(time); osc.stop(time + 0.22);
+
+        // 2. Nasal air snort noise
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.createNoiseBuffer();
+        const nFilter = this.ctx.createBiquadFilter();
+        const nGain = this.ctx.createGain();
+        nFilter.type = 'bandpass'; nFilter.frequency.value = 1800; nFilter.Q.value = 3.0;
+
+        nGain.gain.setValueAtTime(vol * 0.4, time);
+        nGain.gain.exponentialRampToValueAtTime(0.005, time + 0.15);
+
+        noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(this.ctx.destination);
+        noise.start(time); noise.stop(time + 0.15);
+      }
+      else if (animalType === 3) {
+        // 🐔 CHICKEN ("Authentic Cluck & Squawk Impulse")
+        for (let i = 0; i < 2; i++) {
+          const delay = i * 0.11;
+          const osc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(850, time + delay);
+          osc.frequency.exponentialRampToValueAtTime(1650, time + delay + 0.04);
+          osc.frequency.exponentialRampToValueAtTime(700, time + delay + 0.09);
+
+          filter.type = 'bandpass'; filter.frequency.value = 1200;
+
+          gain.gain.setValueAtTime(vol * 0.75, time + delay);
+          gain.gain.exponentialRampToValueAtTime(0.005, time + delay + 0.09);
+
+          osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(time + delay); osc.stop(time + delay + 0.09);
+        }
+      }
+      else if (animalType === 4) {
+        // 🦁 LION ("Terrifying Deep Apex Predator Roar")
+        const osc = this.ctx.createOscillator();
+        const sub = this.ctx.createOscillator();
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.createNoiseBuffer();
+
+        const filter = this.ctx.createBiquadFilter();
+        const nFilter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        // Sub-bass throat impact
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(45, time);
+        sub.frequency.linearRampToValueAtTime(85, time + 0.4);
+        sub.frequency.exponentialRampToValueAtTime(35, time + 1.25);
+
+        // Vocal fold roar
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, time);
+        osc.frequency.linearRampToValueAtTime(240, time + 0.4);
+        osc.frequency.exponentialRampToValueAtTime(65, time + 1.25);
+
+        filter.type = 'lowpass'; filter.frequency.setValueAtTime(420, time);
+        nFilter.type = 'bandpass'; nFilter.frequency.setValueAtTime(480, time); nFilter.Q.value = 1.2;
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 1.4, time + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 1.25);
+
+        osc.connect(filter); sub.connect(gain); noise.connect(nFilter);
+        filter.connect(gain); nFilter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(time); sub.start(time); noise.start(time);
+        osc.stop(time + 1.25); sub.stop(time + 1.25); noise.stop(time + 1.25);
+      }
+      else if (animalType === 5) {
+        // 🐻 GRIZZLY BEAR ("Deep Guttural Bear Growl")
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(42, time);
+        osc.frequency.linearRampToValueAtTime(85, time + 0.3);
+        osc.frequency.exponentialRampToValueAtTime(38, time + 1.0);
+
+        // Throat growl tremolo LFO (22 Hz)
+        lfo.frequency.value = 22.0;
+        lfoGain.gain.value = 0.5;
+        lfo.connect(gain.gain);
+
+        filter.type = 'lowpass'; filter.frequency.setValueAtTime(280, time);
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 1.3, time + 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 1.0);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        lfo.start(time); osc.start(time);
+        lfo.stop(time + 1.0); osc.stop(time + 1.0);
+      }
+      else if (animalType === 6) {
+        // 🦌 DEER / STAG ("Resonant Woodland Stag Bellow")
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(380, time);
+        osc.frequency.linearRampToValueAtTime(440, time + 0.2);
+        osc.frequency.exponentialRampToValueAtTime(260, time + 0.65);
+
+        filter.type = 'bandpass'; filter.frequency.setValueAtTime(520, time); filter.Q.value = 2.2;
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 0.8, time + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.65);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(time); osc.stop(time + 0.65);
+      }
+      else if (animalType === 7) {
+        // 🐕 WOLF / DOG ("Haunting Realistic Wolf Howl")
+        const isHowl = Math.random() < 0.65;
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const gain = this.ctx.createGain();
+
+        if (isHowl) {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(350, time);
+          osc.frequency.linearRampToValueAtTime(780, time + 0.5);
+          osc.frequency.linearRampToValueAtTime(720, time + 1.0);
+          osc.frequency.exponentialRampToValueAtTime(410, time + 1.5);
+
+          // Howl vibrato LFO (4.5 Hz)
+          lfo.frequency.value = 4.5;
+          lfoGain.gain.value = 14.0;
+          lfo.connect(osc.frequency);
+
+          gain.gain.setValueAtTime(0.01, time);
+          gain.gain.linearRampToValueAtTime(vol * 1.1, time + 0.2);
+          gain.gain.exponentialRampToValueAtTime(0.005, time + 1.5);
+
+          osc.connect(gain); gain.connect(this.ctx.destination);
+          lfo.start(time); osc.start(time);
+          lfo.stop(time + 1.5); osc.stop(time + 1.5);
+        } else {
+          // Sharp Wolf Bark
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(320, time);
+          osc.frequency.exponentialRampToValueAtTime(580, time + 0.06);
+          osc.frequency.exponentialRampToValueAtTime(210, time + 0.22);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass'; filter.frequency.value = 650;
+
+          gain.gain.setValueAtTime(vol * 1.0, time);
+          gain.gain.exponentialRampToValueAtTime(0.005, time + 0.22);
+
+          osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(time); osc.stop(time + 0.22);
+        }
+      }
+      else if (animalType === 8) {
+        // 🐎 HORSE ("Realistic Whinny & Nostril Snort")
+        const osc = this.ctx.createOscillator();
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(550, time);
+        osc.frequency.linearRampToValueAtTime(1150, time + 0.3);
+        osc.frequency.exponentialRampToValueAtTime(680, time + 0.85);
+
+        // Rapid Whinny Vibrato (28 Hz flutter)
+        lfo.frequency.value = 28.0;
+        lfoGain.gain.value = 45.0;
+        lfo.connect(osc.frequency);
+
+        filter.type = 'bandpass'; filter.frequency.setValueAtTime(950, time);
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 0.9, time + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.85);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        lfo.start(time); osc.start(time);
+        lfo.stop(time + 0.85); osc.stop(time + 0.85);
+
+        // Nostril Exhale Snort at end
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.createNoiseBuffer();
+        const nFilter = this.ctx.createBiquadFilter();
+        const nGain = this.ctx.createGain();
+        nFilter.type = 'lowpass'; nFilter.frequency.value = 600;
+
+        nGain.gain.setValueAtTime(vol * 0.35, time + 0.6);
+        nGain.gain.exponentialRampToValueAtTime(0.005, time + 0.95);
+
+        noise.connect(nFilter); nFilter.connect(nGain); nGain.connect(this.ctx.destination);
+        noise.start(time + 0.6); noise.stop(time + 0.95);
+      }
+      else {
+        // 🦅 FLYING EAGLE ("High-Fidelity Soaring Hawk Screech")
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1450, time);
+        osc.frequency.linearRampToValueAtTime(2900, time + 0.15);
+        osc.frequency.exponentialRampToValueAtTime(1050, time + 0.45);
+
+        filter.type = 'highpass'; filter.frequency.value = 1000;
+
+        gain.gain.setValueAtTime(0.01, time);
+        gain.gain.linearRampToValueAtTime(vol * 0.8, time + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.005, time + 0.45);
+
+        osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(time); osc.stop(time + 0.45);
+      }
+    } catch (e) {
+      console.warn("Audio error:", e);
+    }
+  }
+
   // 7. Sword swoosh (light filtered noise swing)
   public playSwordSwooshSound(): void {
     try {
@@ -546,6 +936,134 @@ class AudioManager {
       scream.connect(screamGain); screamGain.connect(this.ctx.destination);
       scream.start(t + 1.85); scream.stop(t + 2.4);
 
+    } catch (e) {}
+  }
+
+  // 19. Space Rocket Blast-Off Thruster Sound
+  public playRocketLaunchSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+
+      // Heavy sub-bass booster ignition
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(35, t);
+      sub.frequency.linearRampToValueAtTime(75, t + 0.8);
+      sub.frequency.exponentialRampToValueAtTime(40, t + 3.5);
+
+      subGain.gain.setValueAtTime(0.01, t);
+      subGain.gain.linearRampToValueAtTime(0.7, t + 0.3);
+      subGain.gain.exponentialRampToValueAtTime(0.01, t + 3.5);
+
+      sub.connect(subGain); subGain.connect(this.ctx.destination);
+      sub.start(t); sub.stop(t + 3.5);
+
+      // Rocket thruster exhaust noise roar
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer();
+      const filter = this.ctx.createBiquadFilter();
+      const noiseGain = this.ctx.createGain();
+
+      filter.type = 'lowpass'; filter.frequency.setValueAtTime(450, t);
+      filter.frequency.linearRampToValueAtTime(1200, t + 1.2);
+
+      noiseGain.gain.setValueAtTime(0.01, t);
+      noiseGain.gain.linearRampToValueAtTime(0.6, t + 0.4);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, t + 3.5);
+
+      noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(this.ctx.destination);
+      noise.start(t); noise.stop(t + 3.5);
+    } catch (e) {}
+  }
+
+  // 20. Space Hyperdrive Warp Sound
+  public playWarpSpeedSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(200, t);
+      osc.frequency.exponentialRampToValueAtTime(3200, t + 1.2);
+
+      gain.gain.setValueAtTime(0.01, t);
+      gain.gain.linearRampToValueAtTime(0.5, t + 0.6);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 1.4);
+    } catch (e) {}
+  }
+
+  // 21. Alien Plasma Laser Sound
+  public playLaserSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1800, t);
+      osc.frequency.exponentialRampToValueAtTime(150, t + 0.18);
+
+      gain.gain.setValueAtTime(0.35, t);
+      gain.gain.exponentialRampToValueAtTime(0.005, t + 0.18);
+
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.18);
+    } catch (e) {}
+  }
+
+  // 22. Vehicle Nitro Boost Sound
+  public playNitroBoostSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      filter.type = 'highpass'; filter.frequency.setValueAtTime(800, t);
+      filter.frequency.exponentialRampToValueAtTime(3500, t + 0.6);
+
+      gain.gain.setValueAtTime(0.4, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.6);
+
+      noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+      noise.start(t); noise.stop(t + 0.6);
+    } catch (e) {}
+  }
+
+  // 23. UFO Plasma Beam Hum Sound
+  public playUfoBeamSound(): void {
+    try {
+      this.initCtx();
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, t);
+      osc.frequency.linearRampToValueAtTime(880, t + 0.4);
+      osc.frequency.linearRampToValueAtTime(440, t + 0.8);
+
+      gain.gain.setValueAtTime(0.2, t);
+      gain.gain.exponentialRampToValueAtTime(0.01, t + 0.8);
+
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.8);
     } catch (e) {}
   }
 }

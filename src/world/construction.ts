@@ -425,9 +425,14 @@ export class ConstructionVehicle {
         this.angle -= (this.type === 'sports_car' ? 3.0 : 2.0) * dt;
       }
 
-      // Throttle acceleration W / S
+      // Throttle acceleration W / S + Nitro Boost (2.5x Speed!)
+      let nitroMult = 1.0;
+      if (keys['ShiftLeft'] || keys['KeyN'] || (window as any).nitroBoostActive) {
+        nitroMult = 2.5;
+      }
+
       if (keys['w'] || keys['W'] || keys['KeyW']) {
-        this.speed = Math.min(this.maxSpeed, this.speed + this.acceleration * dt);
+        this.speed = Math.min(this.maxSpeed * nitroMult, this.speed + this.acceleration * nitroMult * dt);
       } else if (keys['s'] || keys['S'] || keys['KeyS']) {
         this.speed = Math.max(-this.maxSpeed * 0.5, this.speed - this.acceleration * dt);
       } else {
